@@ -598,6 +598,15 @@
       }
     }
 
+    // C) data-code attributes (newer files): beads & legend swatches carry the code directly
+    var codedEls = doc.querySelectorAll("rect[data-code], path[data-code]");
+    for (var dk = 0; dk < codedEls.length; dk++) {
+      var cel = codedEls[dk];
+      var cfill = extractFill(cel);
+      var ccode = (cel.getAttribute("data-code") || "").trim();
+      if (cfill && ccode && !legend.has(cfill)) legend.set(cfill, ccode);
+    }
+
     // Cells: rects whose size equals the detected cell size and have a position.
     var xs = new Set(), ys = new Set();
     var cellList = [];

@@ -186,6 +186,11 @@
     color: var(--muted); padding: 4px 10px; border-radius: 20px; font-size: 12px; cursor: pointer;
   }
   .lib-sort-btn.active { color: var(--text); border-color: var(--accent); font-weight: 600; }
+  .lib-search {
+    margin-left: auto; padding: 4px 10px; border-radius: 20px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); font-size: 12px; outline: none; width: 160px; min-width: 0;
+  }
+  .lib-search:focus { border-color: var(--accent); }
 
   .dialog-overlay {
     position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 90;
@@ -317,6 +322,7 @@
       <span class="lib-sort-label">排序</span>
       <button class="lib-sort-btn active" data-libsort="name" type="button">名称</button>
       <button class="lib-sort-btn" data-libsort="time" type="button">时间</button>
+      <input class="lib-search" id="libSearch" type="text" placeholder="搜索名称…" />
     </div>
     <div class="lib-filter-row">
       <span class="lib-filter-label">标签</span>
@@ -1405,6 +1411,7 @@
   // ===================== Library =====================
   var libActiveTab = "all";
   var libSortKey = "name";
+  var libSearch = "";             // 名称模糊搜索关键字
   var UNTAGGED = "__untagged__";   // 特殊筛选值：未打标签
   var libTagFilter = new Set([UNTAGGED]);   // 多选标签筛选（并集），默认选中「未打标签」
   var batchMode = false;          // 批量模式
@@ -1815,6 +1822,12 @@
           return (w.tags || []).some(function (t) { return libTagFilter.has(t); });
         });
       }
+      if (libSearch) {
+        var q = libSearch.toLowerCase();
+        list = list.filter(function (w) {
+          return (w.title || w.fileName || "").toLowerCase().indexOf(q) !== -1;
+        });
+      }
       currentLibWorks = list;
       var listEl = document.getElementById("libList");
       listEl.innerHTML = "";
@@ -2061,6 +2074,10 @@
       libSortKey = btn.dataset.libsort;
       renderLibrary();
     });
+  });
+  document.getElementById("libSearch").addEventListener("input", function () {
+    libSearch = this.value.trim();
+    renderLibrary();
   });
 
   // 批量模式

@@ -856,9 +856,11 @@
       solid: { cols: new Set(), rows: new Set(), color: "#2458A7", width: 2.7 },
       border: { cols: new Set(), rows: new Set(), color: "#302734", width: 2.5 }
     };
-    var gridPaths = doc.querySelectorAll("path[fill='none'][stroke]");
+    var gridPaths = doc.querySelectorAll("path[stroke]");
     for (var gp = 0; gp < gridPaths.length; gp++) {
       var gpEl = gridPaths[gp];
+      var fillAttr = gpEl.getAttribute("fill");
+      if (fillAttr && fillAttr !== "none") continue;  // 实色填充的是色块，不是参考线
       var stroke = gpEl.getAttribute("stroke");
       var sw = parseFloat(gpEl.getAttribute("stroke-width"));
       var dashArr = gpEl.getAttribute("stroke-dasharray");

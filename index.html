@@ -604,6 +604,7 @@
   var ctx = canvas.getContext("2d");
   var stage = document.getElementById("stage");
   var flashHexes = null, flashStart = 0, flashRaf = null;  // 完成时短暂闪烁
+  var GUTTER = 30;  // 网格四周预留的标尺边距（屏幕像素）
 
   // 合并颜色（把多个色号合并成一个可同时高亮的组）
   var groups = [];              // [{id, hexes:[...]}]
@@ -1070,6 +1071,37 @@
         }
       }
     }
+
+    // 标尺数字（图外，每 10 格实线处标注），用屏幕坐标系绘制保持字号恒定
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawRulerNumbers();
+  }
+
+  function drawRulerNumbers() {
+    if (!state.grid) return;
+    var w = stage.clientWidth, h = stage.clientHeight;
+    var s = state.cellSize, sc = state.scale;
+    ctx.font = "600 11px Menlo, Consolas, monospace";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#9aa3ad";
+    // 列号（上方，每 10 格）
+    ctx.textAlign = "center";
+    for (var c = 10; c < state.cols; c += 10) {
+      var x = state.tx + c * s * sc;
+      if (x < -40 || x > w + 40) continue;
+      var y = state.ty - 8;
+      if (y < 8 || y > h + 40) continue;
+      ctx.fillText(String(c), x, y);
+    }
+    // 行号（左侧，每 10 格）
+    ctx.textAlign = "right";
+    for (var r = 10; r < state.rows; r += 10) {
+      var yy = state.ty + r * s * sc;
+      if (yy < -40 || yy > h + 40) continue;
+      var xx = state.tx - 8;
+      if (xx < 14 || xx > w + 40) continue;
+      ctx.fillText(String(r), xx, yy);
+    }
   }
 
   function flashComplete(hexes) {
@@ -1097,10 +1129,10 @@
   function fitToScreen() {
     if (!state.grid) return;
     var w = stage.clientWidth, h = stage.clientHeight;
-    // 只按「拼豆格子区」适配，忽略 SVG 里的标题/图例等装饰性头部
+    // 只按「拼豆格子区」适配，四周留出标尺边距
     var W = state.cols * state.cellSize;
     var H = state.rows * state.cellSize;
-    var scale = Math.min(w / W, h / H) * 0.97;
+    var scale = Math.min((w - GUTTER * 2) / W, (h - GUTTER * 2) / H);
     scale = Math.min(scale, 4);
     state.scale = scale;
     state.tx = (w - W * scale) / 2;

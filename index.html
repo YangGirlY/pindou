@@ -178,6 +178,7 @@
   .lib-tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
   .lib-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
   .lib-empty { padding: 30px; text-align: center; color: var(--muted); font-size: 13px; }
+  .lib-sentinel { height: 1px; flex-shrink: 0; }
   .work {
     display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px;
     background: var(--panel-2); border: 1px solid var(--line);
@@ -472,6 +473,7 @@
     });
   }
   function libPut(work) {
+    var svgText = work.svgText;   // 同步快照，避免调用方后续置空 svgText 影响写入
     return getDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         var meta = {};
@@ -480,10 +482,10 @@
         }
         var tx = db.transaction([LIB_STORE, LIB_SVG_STORE], "readwrite");
         tx.objectStore(LIB_STORE).put(meta);
-        if (work.svgText != null) {
-          tx.objectStore(LIB_SVG_STORE).put({ id: meta.id, text: work.svgText });
+        if (svgText != null) {
+          tx.objectStore(LIB_SVG_STORE).put({ id: meta.id, text: svgText });
         }
-        tx.oncomplete = function () { resolve(work); };
+        tx.oncomplete = function () { invalidateLibCache(); resolve(work); };
         tx.onerror = function () { reject(tx.error); };
         tx.onabort = function () { reject(tx.error); };
       });
@@ -522,7 +524,7 @@
         var tx = db.transaction([LIB_STORE, LIB_SVG_STORE], "readwrite");
         tx.objectStore(LIB_STORE).delete(id);
         tx.objectStore(LIB_SVG_STORE).delete(id);
-        tx.oncomplete = function () { resolve(); };
+        tx.oncomplete = function () { invalidateLibCache(); resolve(); };
         tx.onerror = function () { reject(tx.error); };
         tx.onabort = function () { reject(tx.error); };
       });
@@ -982,6 +984,15 @@
     flashRaf = requestAnimationFrame(tick);
   }
 
+  var renderRaf = null;
+  function requestRender() {
+    if (renderRaf) return;
+    renderRaf = requestAnimationFrame(function () {
+      renderRaf = null;
+      render();
+    });
+  }
+
   function fitToScreen() {
     if (!baseCanvas) return;
     var w = stage.clientWidth, h = stage.clientHeight;
@@ -1289,7 +1300,7 @@
       var dy = e.clientY - gesture.lastY;
       state.tx += dx; state.ty += dy;
       gesture.lastX = e.clientX; gesture.lastY = e.clientY;
-      render();
+      requestRender();
     } else if (gesture && gesture.type === "pinch" && pointers.size === 2) {
       var arr = Array.from(pointers.values());
       var nd = Math.max(dist(arr[0], arr[1]), 1);
@@ -1298,7 +1309,7 @@
       state.scale = newScale;
       state.tx = nm.x - gesture.anchorWx * newScale;
       state.ty = nm.y - gesture.anchorWy * newScale;
-      render();
+      requestRender();
     }
   });
 
@@ -1552,7 +1563,7 @@
       completed: Array.from(state.completed),
       totalColors: state.colorList.length,
       updatedAt: Date.now()
-    }).then(function () { toast("进度已保存"); })
+    }).then(function () { invalidateLibCache(); toast("进度已保存"); })
       .catch(function (e) { alert("保存失败：" + (e && e.message ? e.message : e)); });
   }
 
@@ -1603,6 +1614,41 @@
   var batchMode = false;          // 批量模式
   var batchSelected = new Set();  // 批量选中的 work id
   var tagNameResolve = null;      // 文件夹导入打标签对话框 resolver
+  var libCache = null;            // 作品列表缓存，避免每次 renderLibrary 都读 IndexedDB
+
+  function invalidateLibCache() { libCache = null; }
+
+  var LIB_BATCH = 30;           // 库列表每批渲染的卡片数
+  var libRenderList = null;     // 当前过滤后的完整列表
+  var libRenderIdx = 0;         // 已渲染到的索引
+  var libRenderEl = null;       // 列表容器
+  var libSentinel = null;       // 滚动加载哨兵元素
+
+  var sentinelObserver = window.IntersectionObserver ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      sentinelObserver.unobserve(en.target);
+      renderNextBatch();
+    });
+  }, { rootMargin: "400px" }) : null;
+
+  function renderNextBatch() {
+    if (!libRenderList || !libRenderEl) return;
+    var end = Math.min(libRenderIdx + LIB_BATCH, libRenderList.length);
+    if (end <= libRenderIdx) return;
+    var frag = document.createDocumentFragment();
+    for (var i = libRenderIdx; i < end; i++) frag.appendChild(buildWorkCard(libRenderList[i]));
+    libRenderIdx = end;
+    if (libSentinel && libSentinel.parentNode) libSentinel.parentNode.removeChild(libSentinel);
+    libRenderEl.appendChild(frag);
+    if (libRenderIdx < libRenderList.length) {
+      libSentinel = document.createElement("div");
+      libSentinel.className = "lib-sentinel";
+      libRenderEl.appendChild(libSentinel);
+      if (sentinelObserver) sentinelObserver.observe(libSentinel);
+      else renderNextBatch();
+    }
+  }
 
   function openWork(work) {
     state.workId = work.id;
@@ -1743,19 +1789,31 @@
     });
   }
 
-  function renderThumb(work, canvas) {
-    var w = canvas.width, h = canvas.height;
-    var g = canvas.getContext("2d");
-    g.fillStyle = "#14171a"; g.fillRect(0, 0, w, h);
-    if (work.thumb) { drawThumbFromUrl(work.thumb, canvas); return; }
-    libGetSvg(work.id).then(function (text) {
-      if (!text) return;
-      makeThumb(text).then(function (url) {
-        if (!url) return;
-        drawThumbFromUrl(url, canvas);
-        libPatch(work.id, { thumb: url });
-      });
+  var thumbObserver = window.IntersectionObserver ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (!en.isIntersecting) return;
+      thumbObserver.unobserve(en.target);
+      if (en.target._renderThumb) en.target._renderThumb();
     });
+  }, { rootMargin: "300px" }) : null;
+
+  function renderThumb(work, canvas) {
+    canvas._renderThumb = function () {
+      var w = canvas.width, h = canvas.height;
+      var g = canvas.getContext("2d");
+      g.fillStyle = "#14171a"; g.fillRect(0, 0, w, h);
+      if (work.thumb) { drawThumbFromUrl(work.thumb, canvas); return; }
+      libGetSvg(work.id).then(function (text) {
+        if (!text) return;
+        makeThumb(text).then(function (url) {
+          if (!url) return;
+          drawThumbFromUrl(url, canvas);
+          libPatch(work.id, { thumb: url });
+        });
+      });
+    };
+    if (thumbObserver) requestAnimationFrame(function () { thumbObserver.observe(canvas); });
+    else canvas._renderThumb();
   }
 
   function sortWorks(works) {
@@ -1787,6 +1845,7 @@
         var d = parseSvg(text);
         if (d.cols && d.rows) {
           span.textContent = d.cols + "×" + d.rows;
+          work.cols = d.cols; work.rows = d.rows;   // 同步更新缓存对象，避免下次重复解析
           libPatch(work.id, { cols: d.cols, rows: d.rows });
         }
       } catch (e) {}
@@ -1961,7 +2020,7 @@
     if (!tagCtx) return;
     var tags = Array.from(tagEditSet);
     if (tagCtx.mode === "single") {
-      libPatch(tagCtx.workId, { tags: tags }).then(function () { closeTagDialog(); renderLibrary(); });
+      libPatch(tagCtx.workId, { tags: tags }).then(function () { invalidateLibCache(); closeTagDialog(); renderLibrary(); });
     } else if (tagCtx.mode === "batchAdd") {
       var ids = new Set(tagCtx.workIds);
       libList().then(function (works) {
@@ -1972,7 +2031,7 @@
           tags.forEach(function (t) { if (merged.indexOf(t) === -1) merged.push(t); });
           jobs.push(libPatch(w.id, { tags: merged }));
         });
-        Promise.all(jobs).then(function () { closeTagDialog(); renderLibrary(); });
+        Promise.all(jobs).then(function () { invalidateLibCache(); closeTagDialog(); renderLibrary(); });
       });
     }
   }
@@ -1986,12 +2045,13 @@
         var newTags = (w.tags || []).filter(function (t) { return tags.indexOf(t) === -1; });
         jobs.push(libPatch(w.id, { tags: newTags }));
       });
-      Promise.all(jobs).then(function () { renderLibrary(); });
+      Promise.all(jobs).then(function () { invalidateLibCache(); renderLibrary(); });
     });
   }
 
   function renderLibrary() {
-    libList().then(function (works) {
+    var p = libCache ? Promise.resolve(libCache) : libList().then(function (ws) { libCache = ws; return ws; });
+    p.then(function (works) {
       works = sortWorks(works);
       updateLibSortBtns();
       renderLibTags(works);
@@ -2016,9 +2076,14 @@
       }
       currentLibWorks = list;
       var listEl = document.getElementById("libList");
+      if (libSentinel && sentinelObserver) sentinelObserver.unobserve(libSentinel);
       listEl.innerHTML = "";
       document.getElementById("libEmpty").style.display = list.length ? "none" : "block";
-      list.forEach(function (work) { listEl.appendChild(buildWorkCard(work)); });
+      libRenderList = list;
+      libRenderIdx = 0;
+      libRenderEl = listEl;
+      libSentinel = null;
+      renderNextBatch();
       updateBatchBar();
     });
   }
@@ -2043,6 +2108,7 @@
         return libGetSvg(w.id).then(function (text) {
           var full = {};
           for (var k in w) full[k] = w[k];
+          delete full.thumb;   // 缩略图导入后懒生成，无需导出，减小备份体积
           full.svgText = text;
           return full;
         });
@@ -2065,23 +2131,42 @@
   function importLibrary(file) {
     var reader = new FileReader();
     reader.onload = function () {
+      var data;
       try {
-        var data = JSON.parse(String(reader.result));
+        data = JSON.parse(String(reader.result));
         if (!data || data.type !== "bead_library_export" || !Array.isArray(data.works)) {
           throw new Error("文件格式不正确");
         }
-        var works = data.works.filter(function (w) { return w && w.svgText; });
-        if (works.length === 0) throw new Error("文件中没有有效的作品");
-        Promise.all(works.map(function (w) {
-          if (!w.id) w.id = genId();
-          return libPut(w);
-        })).then(function () {
-          toast("已导入 " + works.length + " 个作品");
-          renderLibrary();
-        }).catch(function (e) { alert("导入失败：" + (e && e.message ? e.message : e)); });
       } catch (e) {
         alert("导入失败：" + (e && e.message ? e.message : e));
+        return;
       }
+      var works = data.works.filter(function (w) { return w && w.svgText; });
+      if (works.length === 0) { alert("文件中没有有效的作品"); return; }
+
+      // 分批顺序写入，避免一次性并发全部事务导致内存峰值 / iPad 卡死
+      var BATCH = 5, idx = 0, total = works.length;
+      toast("开始导入 " + total + " 个作品…");
+      function runBatch() {
+        var chunk = works.slice(idx, idx + BATCH);
+        idx += BATCH;
+        Promise.all(chunk.map(function (w) {
+          if (!w.id) w.id = genId();
+          delete w.thumb;   // 缩略图导入后懒生成，不写入旧备份里的 base64
+          var p = libPut(w);
+          w.svgText = null;   // 写入后释放引用，降低内存占用
+          return p;
+        })).then(function () {
+          if (idx < total) {
+            toast("导入中 " + idx + "/" + total);
+            setTimeout(runBatch, 0);
+          } else {
+            toast("已导入 " + total + " 个作品");
+            renderLibrary();
+          }
+        }).catch(function (e) { alert("导入失败：" + (e && e.message ? e.message : e)); });
+      }
+      runBatch();
     };
     reader.readAsText(file);
   }

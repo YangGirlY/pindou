@@ -134,6 +134,20 @@
   }
   .group-arrow { display: inline-block; width: 12px; }
   .group-label { flex: 1; }
+  #menu .menu-actions { display: inline-flex; gap: 12px; }
+  #menu .menu-title .clear.on { color: var(--text); font-weight: 700; }
+  #menu .merge-bar { display: flex; align-items: center; gap: 8px; }
+  #menu .merge-count { font-size: 12px; color: var(--muted); flex: 1; }
+  .item.picking { border-color: var(--accent); background: rgba(76,154,255,.12); }
+  .item.merge-group { border-color: var(--accent); }
+  .merge-group .swatches { display: inline-flex; gap: 2px; flex-shrink: 0; }
+  .merge-group .swatches .swatch { width: 11px; height: 22px; border-radius: 3px; }
+  .merge-remove {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    width: 22px; height: 22px; border-radius: 50%; cursor: pointer; flex-shrink: 0;
+    font-size: 16px; line-height: 1; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .merge-remove:hover { color: var(--danger, #ff5b5b); background: var(--panel-2); }
 
   #toast {
     position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
@@ -286,12 +300,23 @@
     <button id="menuToggle" title="色号菜单">☰</button>
     <div id="menu" class="collapsed">
       <div class="menu-head">
-        <div class="menu-title"><span>色号菜单</span><span class="clear" id="btnClear">清除选中</span></div>
+        <div class="menu-title">
+          <span>色号菜单</span>
+          <span class="menu-actions">
+            <span class="clear" id="btnMerge">合并</span>
+            <span class="clear" id="btnClear">清除选中</span>
+          </span>
+        </div>
         <input id="search" type="text" placeholder="搜索色号 / 颜色…" />
         <div class="sort-row" id="sortRow">
           <span class="sort-label">排序</span>
           <button class="sort-btn" data-sort="count" type="button">数量</button>
           <button class="sort-btn" data-sort="code" type="button">字母 ABCD</button>
+        </div>
+        <div class="merge-bar" id="mergeBar" style="display:none">
+          <span class="merge-count" id="mergeCount">已选 0 个</span>
+          <button class="sort-btn" id="mergeCancel" type="button">取消</button>
+          <button class="sort-btn active" id="mergeConfirm" type="button">合并</button>
         </div>
       </div>
       <div class="menu-list" id="menuList"></div>
@@ -568,7 +593,14 @@
   var stage = document.getElementById("stage");
   var baseCanvas = null;   // 原图 SVG 渲染结果（SVG 坐标系）
   var labelCanvas = null;  // 色号标注层（棋盘坐标系，原点 0,0）
-  var flashHex = null, flashStart = 0, flashRaf = null;  // 完成时短暂闪烁
+  var flashHexes = null, flashStart = 0, flashRaf = null;  // 完成时短暂闪烁
+
+  // 合并颜色（把多个色号合并成一个可同时高亮的组）
+  var groups = [];              // [{id, hexes:[...]}]
+  var groupSeq = 1;
+  var mergeMode = false;        // 是否处于「合并选择」模式
+  var mergeSel = new Set();     // 合并模式下已点选的 hex
+  var selectedGroupId = null;   // 当前选中的合并组 id
 
   // ===================== Utilities =====================
   function hexToRgb(hex) {
@@ -868,27 +900,44 @@
     // 底图：原样 SVG（含标题、图例、行列标注、网格线）
     ctx.drawImage(baseCanvas, -state.originX, -state.originY);
 
-    if (!state.selectedHex) {
+    var selHexes = null;
+    if (mergeMode && mergeSel.size) {
+      selHexes = Array.from(mergeSel);
+    } else if (selectedGroupId != null) {
+      var g = getGroup(selectedGroupId);
+      selHexes = g ? g.hexes : null;
+    } else if (state.selectedHex) {
+      selHexes = [state.selectedHex];
+    }
+
+    if (!selHexes || !selHexes.length) {
       if (!state.marked) ctx.drawImage(labelCanvas, 0, 0);
     } else {
+      // 收集所有选中格子（各自归属的 hex 决定填充色与色号）
+      var cells = [];
+      for (var si = 0; si < selHexes.length; si++) {
+        var sh = selHexes[si];
+        var cs = state.colorCells.get(sh) || [];
+        for (var ci = 0; ci < cs.length; ci++) {
+          cells.push({ col: cs[ci].col, row: cs[ci].row, hex: sh });
+        }
+      }
+
       // 非选中区域整体变暗
       ctx.fillStyle = "rgba(18,20,24,0.6)";
       ctx.fillRect(0, 0, W, H);
 
-      // 选中色块高亮
-      var cells = state.colorCells.get(state.selectedHex) || [];
+      // 选中色块高亮（各自用原色填充，便于区分不同颜色位置）
       for (var i = 0; i < cells.length; i++) {
-        var col = cells[i].col, row = cells[i].row;
-        ctx.fillStyle = state.selectedHex;
-        ctx.fillRect(col * s, row * s, s, s);
+        ctx.fillStyle = cells[i].hex;
+        ctx.fillRect(cells[i].col * s, cells[i].row * s, s, s);
       }
-      var lum = luminance(state.selectedHex);
+      var lum = luminance(cells[0].hex);
       ctx.strokeStyle = lum > 0.6 ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.95)";
       ctx.lineWidth = Math.max(2 / state.scale, s * 0.05);
       for (var i2 = 0; i2 < cells.length; i2++) {
-        var c2 = cells[i2];
         var lw = ctx.lineWidth;
-        ctx.strokeRect(c2.col * s + lw / 2, c2.row * s + lw / 2, s - lw, s - lw);
+        ctx.strokeRect(cells[i2].col * s + lw / 2, cells[i2].row * s + lw / 2, s - lw, s - lw);
       }
 
       // 其余格子色号淡化，选中格子色号清晰（标记版已内置色号，无需再叠）
@@ -899,31 +948,34 @@
       }
       for (var i3 = 0; i3 < cells.length; i3++) {
         var c3 = cells[i3];
-        drawLabel(ctx, c3.col * s + s / 2, c3.row * s + s / 2, state.codeMap.get(state.selectedHex), state.selectedHex);
+        drawLabel(ctx, c3.col * s + s / 2, c3.row * s + s / 2, state.codeMap.get(c3.hex) || c3.hex, c3.hex);
       }
     }
 
     // 完成时短暂闪烁（暖色光，随时间淡出）
-    if (flashHex) {
+    if (flashHexes) {
       var t = performance.now() - flashStart;
       var a = Math.max(0, 1 - t / 650) * 0.55;
-      var fcells = state.colorCells.get(flashHex);
-      if (a > 0 && fcells) {
+      if (a > 0) {
         ctx.fillStyle = "rgba(255,205,90," + a.toFixed(3) + ")";
-        for (var fi = 0; fi < fcells.length; fi++) {
-          ctx.fillRect(fcells[fi].col * s, fcells[fi].row * s, s, s);
+        for (var fh = 0; fh < flashHexes.length; fh++) {
+          var fcells = state.colorCells.get(flashHexes[fh]);
+          if (!fcells) continue;
+          for (var fi = 0; fi < fcells.length; fi++) {
+            ctx.fillRect(fcells[fi].col * s, fcells[fi].row * s, s, s);
+          }
         }
       }
     }
   }
 
-  function flashComplete(hex) {
-    flashHex = hex;
+  function flashComplete(hexes) {
+    flashHexes = Array.isArray(hexes) ? hexes : [hexes];
     flashStart = performance.now();
     if (flashRaf) cancelAnimationFrame(flashRaf);
     function tick() {
       var t = performance.now() - flashStart;
-      if (t > 650) { flashHex = null; flashRaf = null; render(); return; }
+      if (t > 650) { flashHexes = null; flashRaf = null; render(); return; }
       render();
       flashRaf = requestAnimationFrame(tick);
     }
@@ -969,8 +1021,11 @@
 
   function makeItem(it) {
     var done = state.completed.has(it.hex);
+    var picking = mergeMode && mergeSel.has(it.hex);
     var div = document.createElement("div");
-    div.className = "item" + (state.selectedHex === it.hex ? " sel" : "") + (done ? " done" : "");
+    div.className = "item"
+      + (mergeMode ? (picking ? " picking" : "") : (state.selectedHex === it.hex ? " sel" : ""))
+      + (done ? " done" : "");
     div.dataset.hex = it.hex;
 
     var sw = document.createElement("span");
@@ -995,9 +1050,15 @@
 
     div.addEventListener("click", function (hex) {
       return function () {
-        if (state.selectedHex === hex) state.selectedHex = null;
-        else state.selectedHex = hex;
-        renderMenu(); render();
+        if (mergeMode) {
+          if (mergeSel.has(hex)) mergeSel.delete(hex); else mergeSel.add(hex);
+          setMergeBar();
+          renderMenu(); render();
+        } else {
+          if (state.selectedHex === hex) state.selectedHex = null;
+          else { state.selectedHex = hex; selectedGroupId = null; }
+          renderMenu(); render();
+        }
       };
     }(it.hex));
 
@@ -1031,6 +1092,16 @@
       else pending.push(it);
     }
     var frag = document.createDocumentFragment();
+    if (groups.length) {
+      var gh = document.createElement("div");
+      gh.className = "group-hd";
+      var glabel = document.createElement("span");
+      glabel.className = "group-label";
+      glabel.textContent = "合并组 " + groups.length;
+      gh.appendChild(glabel);
+      frag.appendChild(gh);
+      for (var gi = 0; gi < groups.length; gi++) frag.appendChild(makeMergeGroupItem(groups[gi]));
+    }
     for (var p = 0; p < pending.length; p++) frag.appendChild(makeItem(pending[p]));
 
     if (done.length) {
@@ -1054,6 +1125,119 @@
     }
     menuList.innerHTML = "";
     menuList.appendChild(frag);
+  }
+
+  function getGroup(id) {
+    for (var i = 0; i < groups.length; i++) if (groups[i].id === id) return groups[i];
+    return null;
+  }
+
+  function setMergeBar() {
+    var bar = document.getElementById("mergeBar");
+    bar.style.display = mergeMode ? "flex" : "none";
+    if (mergeMode) {
+      document.getElementById("mergeCount").textContent = "已选 " + mergeSel.size + " 个";
+      document.getElementById("mergeConfirm").disabled = mergeSel.size < 2;
+    }
+    document.getElementById("btnMerge").classList.toggle("on", mergeMode);
+  }
+
+  function toggleMergeMode() {
+    mergeMode = !mergeMode;
+    mergeSel.clear();
+    setMergeBar();
+    renderMenu(); render();
+  }
+
+  function confirmMerge() {
+    if (mergeSel.size < 2) { toast("请至少选择两个色号"); return; }
+    groups.push({ id: "g" + (groupSeq++), hexes: Array.from(mergeSel) });
+    mergeMode = false;
+    mergeSel.clear();
+    setMergeBar();
+    renderMenu(); render();
+    toast("已合并 " + groups[groups.length - 1].hexes.length + " 个色号");
+  }
+
+  function removeGroup(id) {
+    groups = groups.filter(function (g) { return g.id !== id; });
+    if (selectedGroupId === id) selectedGroupId = null;
+    renderMenu(); render();
+  }
+
+  function toggleGroupComplete(id) {
+    var g = getGroup(id);
+    if (!g || !g.hexes.length) return;
+    var allDone = g.hexes.every(function (h) { return state.completed.has(h); });
+    var before = beadStats();
+    if (allDone) {
+      g.hexes.forEach(function (h) { state.completed.delete(h); });
+    } else {
+      g.hexes.forEach(function (h) { state.completed.add(h); });
+    }
+    var after = beadStats();
+    renderMenu();
+    updateHeader();
+    if (!allDone) {
+      flashComplete(g.hexes.slice());
+      celebrate(before.done, after.done, after.total);
+    }
+    saveProgress();
+  }
+
+  function makeMergeGroupItem(group) {
+    var allDone = group.hexes.length > 0 && group.hexes.every(function (h) { return state.completed.has(h); });
+    var div = document.createElement("div");
+    div.className = "item merge-group" + (selectedGroupId === group.id ? " sel" : "") + (allDone ? " done" : "");
+
+    var sws = document.createElement("span");
+    sws.className = "swatches";
+    group.hexes.forEach(function (hex) {
+      var s = document.createElement("span");
+      s.className = "swatch";
+      s.style.background = hex;
+      sws.appendChild(s);
+    });
+
+    var code = document.createElement("span");
+    code.className = "code";
+    code.textContent = group.hexes.map(function (hex) { return state.codeMap.get(hex) || hex; }).join("+");
+
+    var cnt = document.createElement("span");
+    cnt.className = "cnt";
+    cnt.textContent = group.hexes.reduce(function (a, hex) { return a + (state.colorCells.get(hex) || []).length; }, 0);
+
+    var btn = document.createElement("button");
+    btn.className = "doneBtn";
+    btn.type = "button";
+    btn.title = allDone ? "取消完成" : "全部标记完成";
+    btn.textContent = "✓";
+
+    var rm = document.createElement("button");
+    rm.className = "merge-remove";
+    rm.type = "button";
+    rm.title = "解散合并组";
+    rm.textContent = "×";
+
+    div.appendChild(sws); div.appendChild(code); div.appendChild(cnt); div.appendChild(btn); div.appendChild(rm);
+
+    div.addEventListener("click", function (id) {
+      return function () {
+        if (selectedGroupId === id) selectedGroupId = null;
+        else { selectedGroupId = id; state.selectedHex = null; }
+        renderMenu(); render();
+      };
+    }(group.id));
+
+    btn.addEventListener("click", function (id) {
+      return function (ev) { ev.stopPropagation(); toggleGroupComplete(id); };
+    }(group.id));
+
+    rm.addEventListener("click", function (id) {
+      return function (ev) { ev.stopPropagation(); removeGroup(id); };
+    }(group.id));
+
+    return div;
   }
 
   // ===================== Gestures (pointer events: mouse + touch) =====================
@@ -1183,6 +1367,8 @@
     state.svgText = text;
     state.fileName = fileName || "";
     state.selectedHex = null;
+    groups = []; groupSeq = 1; mergeMode = false; mergeSel.clear(); selectedGroupId = null;
+    setMergeBar();
     buildColorCells();
     if (!state.marked) buildLabelCanvas();
     renderMenu();
@@ -2016,8 +2202,12 @@
   });
   document.getElementById("btnClear").addEventListener("click", function () {
     state.selectedHex = null;
+    selectedGroupId = null;
     renderMenu(); render();
   });
+  document.getElementById("btnMerge").addEventListener("click", toggleMergeMode);
+  document.getElementById("mergeCancel").addEventListener("click", toggleMergeMode);
+  document.getElementById("mergeConfirm").addEventListener("click", confirmMerge);
   menuToggle.addEventListener("click", function () {
     menuEl.classList.toggle("collapsed");
   });

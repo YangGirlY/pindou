@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生成豆豆图</title>
+<style>
+  :root {
+    --bg: #f5f3ef;
+    --card: #ffffff;
+    --ink: #2b2b2b;
+    --muted: #8a8a8a;
+    --line: #e3e0da;
+    --accent: #e84854;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px 64px;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--ink);
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 20px; margin-bottom: 16px;
+  }
+  .drop {
+    border: 2px dashed var(--line); border-radius: 12px;
+    padding: 40px 20px; text-align: center; cursor: pointer;
+    color: var(--muted); transition: .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field input[type=number] {
+    width: 90px; padding: 8px 10px; font-size: 15px;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .field input[type=text] {
+    width: 100%; max-width: 340px; padding: 8px 10px; font-size: 14px;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+  button {
+    padding: 10px 22px; font-size: 15px; font-weight: 600;
+    border: none; border-radius: 8px; cursor: pointer;
+    background: var(--accent); color: #fff;
+  }
+  button.secondary { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  #previewWrap { text-align: center; }
+  #preview {
+    max-width: 100%; max-height: 280px; cursor: zoom-in;
+    border: 1px solid var(--line); border-radius: 8px;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    background-color: #fff;
+    background-image: linear-gradient(45deg, #e6e6e6 25%, transparent 25%), linear-gradient(-45deg, #e6e6e6 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e6e6e6 75%), linear-gradient(-45deg, transparent 75%, #e6e6e6 75%);
+    background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+    background-size: 8px 8px;
+  }
+  .modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; }
+  .modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+  .modal-box {
+    position: relative; background: #fff; border-radius: 12px;
+    max-width: 96vw; max-height: 94vh; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .modal-head .title { flex: 1; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modal-body { overflow: auto; padding: 16px; background: #f5f3ef; }
+  .modal-body svg { display: block; cursor: grab; box-shadow: 0 2px 12px rgba(0,0,0,.12); background: #fff; }
+  .zoom-btn { padding: 5px 12px; font-size: 15px; line-height: 1; }
+  .zoom-label { min-width: 48px; text-align: center; font-size: 13px; color: var(--muted); }
+  .stats { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .palette { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .sw {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #fff; border: 1px solid var(--line); border-radius: 6px;
+    padding: 4px 8px; font-size: 12px; cursor: pointer; user-select: none;
+  }
+  .sw i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1px solid rgba(0,0,0,.08); }
+  .sw.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: #fff2f2; }
+  .hidden { display: none !important; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>生成豆豆图</h1>
+  <p class="sub">图片 → MARD 221 色拼豆图纸（导出 SVG，再导入拼豆工具使用）</p>
+
+  <div class="card">
+    <div class="drop" id="dropZone">
+      拖入图片，或点击选择文件
+      <div class="hint">支持 JPG / PNG / WebP 等常见格式</div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" class="hidden">
+  </div>
+
+  <div class="card hidden" id="paramCard">
+    <div class="row">
+      <div class="field">
+        <label>宽（列）</label>
+        <input type="number" id="colsInput" min="1" max="2000" value="59">
+      </div>
+      <label class="chk" title="锁定宽高比，等比缩放"><input type="checkbox" id="lockChk" checked> 锁定比例</label>
+      <div class="field">
+        <label>高（行）</label>
+        <input type="number" id="rowsInput" min="1" max="2000" value="59">
+      </div>
+      <label class="chk"><input type="checkbox" id="ditherChk" checked> 抖动（过渡更自然）</label>
+      <label class="chk"><input type="checkbox" id="markChk" checked> 格子标色号</label>
+      <label class="chk"><input type="checkbox" id="gridLineChk" checked> 网格参考线</label>
+      <label class="chk"><input type="checkbox" id="rulerChk" checked> 标尺数字</label>
+      <label class="chk"><input type="checkbox" id="hollowChk"> 镂空背景</label>
+      <div class="field">
+        <label>镂空容差</label>
+        <input type="number" id="tolInput" min="0" max="255" value="30">
+      </div>
+      <div class="field hidden" id="bgColorField">
+        <label>手动背景色（可选）</label>
+        <div class="row" style="gap:6px">
+          <input type="color" id="bgColorInput" value="#ffffff">
+          <button class="secondary" id="bgAutoBtn" type="button" style="padding:6px 12px;font-size:12px">自动</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>目标色数（可选）</label>
+        <input type="number" id="limitInput" min="1" max="221" placeholder="不限">
+      </div>
+      <button id="genBtn">生成图纸</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <div id="previewWrap"><canvas id="preview"></canvas></div>
+    <div class="hint" style="margin-top:6px">点击图片可预览完整图纸（含参考线 / 标尺 / 图例）</div>
+    <div class="stats" id="stats"></div>
+    <div class="hint" id="mergeHint"></div>
+    <div class="palette" id="palette"></div>
+    <div class="field" style="margin-top:14px">
+      <label>文件名（可选，可填中文名）</label>
+      <input type="text" id="nameInput" placeholder="留空则用图片原名">
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button id="dlBtn">下载 SVG 图纸</button>
+      <button class="secondary" id="undoBtn" disabled>撤销合并</button>
+      <button class="secondary" id="backBtn">换一张图片</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="previewModal">
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span class="title" id="modalTitle">豆豆图预览</span>
+      <button class="secondary zoom-btn" id="zoomOut" title="缩小">−</button>
+      <span class="zoom-label" id="zoomLabel">适应</span>
+      <button class="secondary zoom-btn" id="zoomIn" title="放大">＋</button>
+      <button class="secondary" id="zoomFit" title="适应窗口">适应</button>
+      <button class="secondary" id="modalClose">关闭</button>
+      <button id="modalDl">下载 SVG</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* MARD 221 标准色（Alfonse + 豆豆工坊核对版）—— code + hex */
+var PALETTE = [["A1","#FAF5CD"],["A2","#FCFED6"],["A3","#FCFF92"],["A4","#F7EC5C"],["A5","#F0D83A"],["A6","#FDA951"],["A7","#FA8C4F"],["A8","#FBDA4D"],["A9","#F79D5F"],["A10","#F47E38"],["A11","#FEDB99"],["A12","#FDA276"],["A13","#FEC667"],["A14","#F75842"],["A15","#FBF65E"],["A16","#FEFF97"],["A17","#FDE173"],["A18","#FCBF80"],["A19","#FD7E77"],["A20","#F9D666"],["A21","#FAE393"],["A22","#EDF878"],["A23","#E4C8BA"],["A24","#F3F6A9"],["A25","#FDF785"],["A26","#FFC734"],["B1","#DFF13B"],["B2","#64F343"],["B3","#A1F586"],["B4","#5FDF34"],["B5","#39E158"],["B6","#64E0A4"],["B7","#3EAE7C"],["B8","#1D9B54"],["B9","#2A5037"],["B10","#9AD1BA"],["B11","#627032"],["B12","#1A6E3D"],["B13","#C8E87D"],["B14","#ABE84F"],["B15","#305335"],["B16","#C0ED9C"],["B17","#9EB33E"],["B18","#E6ED4F"],["B19","#26B78E"],["B20","#CBECCF"],["B21","#18616A"],["B22","#0A4241"],["B23","#343B1A"],["B24","#E8FAA6"],["B25","#4E846D"],["B26","#907C35"],["B27","#D0E0AF"],["B28","#9EE5BB"],["B29","#C6DF5F"],["B30","#E3FBB1"],["B31","#B4E691"],["B32","#92AD60"],["C1","#F0FEE4"],["C2","#ABF8FE"],["C3","#A2E0F7"],["C4","#44CDFB"],["C5","#06AADF"],["C6","#54A7E9"],["C7","#3977CA"],["C8","#0F52BD"],["C9","#3349C3"],["C10","#3CBCE3"],["C11","#2ADED3"],["C12","#1E334E"],["C13","#CDE7FE"],["C14","#D5FCF7"],["C15","#21C5C4"],["C16","#1858A2"],["C17","#02D1F3"],["C18","#213244"],["C19","#18869D"],["C20","#1A70A9"],["C21","#BCDDFC"],["C22","#6BB1BB"],["C23","#C8E2FD"],["C24","#7EC5F9"],["C25","#A9E8E0"],["C26","#42ADCF"],["C27","#D0DEF9"],["C28","#BDCEE8"],["C29","#364A89"],["D1","#ACB7EF"],["D2","#868DD3"],["D3","#3554AF"],["D4","#162D7B"],["D5","#B34EC6"],["D6","#B37BDC"],["D7","#8758A9"],["D8","#E3D2FE"],["D9","#D5B9F4"],["D10","#301A49"],["D11","#BEB9E2"],["D12","#DC99CE"],["D13","#B5038D"],["D14","#862993"],["D15","#2F1F8C"],["D16","#E2E4F0"],["D17","#C7D3F9"],["D18","#9A64B8"],["D19","#D8C2D9"],["D20","#9A35AD"],["D21","#940595"],["D22","#38389A"],["D23","#EADBF8"],["D24","#768AE1"],["D25","#4950C2"],["D26","#D6C6EB"],["E1","#F6D4CB"],["E2","#FCC1DD"],["E3","#F6BDE8"],["E4","#E8649E"],["E5","#F0569F"],["E6","#EB4172"],["E7","#C53674"],["E8","#FDDBE9"],["E9","#E376C7"],["E10","#D13B95"],["E11","#F7DAD4"],["E12","#F693BF"],["E13","#B5026A"],["E14","#FAD4BF"],["E15","#F5C9CA"],["E16","#FBF4EC"],["E17","#F7E3EC"],["E18","#F9C8DB"],["E19","#F6BBD1"],["E20","#D7C6CE"],["E21","#C09DA4"],["E22","#B38C9F"],["E23","#937D8A"],["E24","#DEBEE5"],["F1","#FE9381"],["F2","#F63D4B"],["F3","#EE4E3E"],["F4","#FB2A40"],["F5","#E10328"],["F6","#913635"],["F7","#911932"],["F8","#BB0126"],["F9","#E0677A"],["F10","#874628"],["F11","#592323"],["F12","#F3536B"],["F13","#F45C45"],["F14","#FCADB2"],["F15","#D50527"],["F16","#F8C0A9"],["F17","#E89B7D"],["F18","#D07F4A"],["F19","#BE454A"],["F20","#C69495"],["F21","#F2B8C6"],["F22","#F7C3D0"],["F23","#ED806C"],["F24","#E09DAF"],["F25","#E84854"],["G1","#FFE4D3"],["G2","#FCC6AC"],["G3","#F1C4A5"],["G4","#DCB387"],["G5","#E7B34E"],["G6","#E3A014"],["G7","#985C3A"],["G8","#713D2F"],["G9","#E4B685"],["G10","#DA8C42"],["G11","#DAC898"],["G12","#FEC993"],["G13","#B2714B"],["G14","#8B684C"],["G15","#F6F8E3"],["G16","#F2D8C1"],["G17","#77544E"],["G18","#FFE3D5"],["G19","#DD7D41"],["G20","#A5452F"],["G21","#B38561"],["H1","#FFFFFF"],["H2","#FBFBFB"],["H3","#B4B4B4"],["H4","#878787"],["H5","#464648"],["H6","#2C2C2C"],["H7","#010101"],["H8","#E7D6DC"],["H9","#EFEDEE"],["H10","#EBEBEB"],["H11","#CDCDCD"],["H12","#FDF6EE"],["H13","#F4EDF1"],["H14","#CED7D4"],["H15","#9AA6A6"],["H16","#1B1213"],["H17","#F0EEEF"],["H18","#FCFFF6"],["H19","#F2EEE5"],["H20","#96A09F"],["H21","#F8FBE6"],["H22","#CACAD2"],["H23","#9B9C94"],["M1","#BBC6B6"],["M2","#909994"],["M3","#697E81"],["M4","#E0D4BC"],["M5","#D1CCAF"],["M6","#B0AA86"],["M7","#B0A796"],["M8","#AE8082"],["M9","#A68862"],["M10","#C4B3BB"],["M11","#9D7693"],["M12","#644B51"],["M13","#C79266"],["M14","#C27563"],["M15","#747D7A"]];
+
+var PAL = PALETTE.map(function (p) {
+  var h = p[1].slice(1);
+  return {
+    code: p[0], hex: p[1],
+    r: parseInt(h.slice(0, 2), 16),
+    g: parseInt(h.slice(2, 4), 16),
+    b: parseInt(h.slice(4, 6), 16)
+  };
+});
+
+function nearestColor(r, g, b) {
+  var best = 0, bestD = Infinity;
+  for (var i = 0; i < PAL.length; i++) {
+    var p = PAL[i];
+    var rmean = (r + p.r) / 2;
+    var dr = r - p.r, dg = g - p.g, db = b - p.b;
+    var d = (2 + rmean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rmean) / 256) * db * db;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+var PAL_IDX = {};
+for (var i = 0; i < PAL.length; i++) PAL_IDX[PAL[i].code] = i;
+
+function palDist(a, b) {
+  var rmean = (a.r + b.r) / 2;
+  var dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+  return (2 + rmean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rmean) / 256) * db * db;
+}
+
+var img = null, imgName = "";
+var imgRatio = 1;
+var result = null;
+var selectedCode = null;
+
+var dropZone = document.getElementById("dropZone");
+var fileInput = document.getElementById("fileInput");
+var paramCard = document.getElementById("paramCard");
+var resultCard = document.getElementById("resultCard");
+var colsInput = document.getElementById("colsInput");
+var rowsInput = document.getElementById("rowsInput");
+var ditherChk = document.getElementById("ditherChk");
+var lockChk = document.getElementById("lockChk");
+var markChk = document.getElementById("markChk");
+var gridLineChk = document.getElementById("gridLineChk");
+var rulerChk = document.getElementById("rulerChk");
+var hollowChk = document.getElementById("hollowChk");
+var tolInput = document.getElementById("tolInput");
+var genBtn = document.getElementById("genBtn");
+var dlBtn = document.getElementById("dlBtn");
+var backBtn = document.getElementById("backBtn");
+var preview = document.getElementById("preview");
+var statsEl = document.getElementById("stats");
+var paletteEl = document.getElementById("palette");
+var limitInput = document.getElementById("limitInput");
+var mergeHint = document.getElementById("mergeHint");
+var bgColorInput = document.getElementById("bgColorInput");
+var bgAutoBtn = document.getElementById("bgAutoBtn");
+var bgColorField = document.getElementById("bgColorField");
+var undoBtn = document.getElementById("undoBtn");
+var manualBg = null;
+var historyStack = [];
+var previewModal = document.getElementById("previewModal");
+var modalBackdrop = document.getElementById("modalBackdrop");
+var modalClose = document.getElementById("modalClose");
+var modalDl = document.getElementById("modalDl");
+var modalTitle = document.getElementById("modalTitle");
+var modalBody = document.getElementById("modalBody");
+var zoomIn = document.getElementById("zoomIn");
+var zoomOut = document.getElementById("zoomOut");
+var zoomFit = document.getElementById("zoomFit");
+var zoomLabel = document.getElementById("zoomLabel");
+var pvSvg = null, pvW = 0, pvH = 0, pvScale = 1;
+var pvDragging = false, pvLastX = 0, pvLastY = 0;
+var nameInput = document.getElementById("nameInput");
+
+dropZone.addEventListener("click", function () { fileInput.click(); });
+fileInput.addEventListener("change", function () {
+  if (fileInput.files && fileInput.files[0]) loadFile(fileInput.files[0]);
+});
+["dragenter", "dragover"].forEach(function (ev) {
+  dropZone.addEventListener(ev, function (e) { e.preventDefault(); dropZone.classList.add("over"); });
+});
+["dragleave", "drop"].forEach(function (ev) {
+  dropZone.addEventListener(ev, function (e) { e.preventDefault(); dropZone.classList.remove("over"); });
+});
+dropZone.addEventListener("drop", function (e) {
+  if (e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+
+genBtn.addEventListener("click", function () { if (img) generate(); });
+colsInput.addEventListener("input", function () {
+  if (!lockChk.checked) return;
+  var c = parseInt(colsInput.value, 10);
+  if (isNaN(c) || c < 1) c = 1; else if (c > 2000) c = 2000;
+  rowsInput.value = Math.max(1, Math.min(2000, Math.round(c / imgRatio)));
+});
+rowsInput.addEventListener("input", function () {
+  if (!lockChk.checked) return;
+  var r = parseInt(rowsInput.value, 10);
+  if (isNaN(r) || r < 1) r = 1; else if (r > 2000) r = 2000;
+  colsInput.value = Math.max(1, Math.min(2000, Math.round(r * imgRatio)));
+});
+dlBtn.addEventListener("click", download);
+undoBtn.addEventListener("click", undo);
+backBtn.addEventListener("click", function () {
+  img = null; imgName = ""; result = null;
+  historyStack.length = 0;
+  nameInput.value = "";
+  fileInput.value = "";
+  resultCard.classList.add("hidden");
+  paramCard.classList.add("hidden");
+  dropZone.classList.remove("hidden");
+});
+bgColorInput.addEventListener("input", function () { manualBg = bgColorInput.value; });
+bgAutoBtn.addEventListener("click", function () { manualBg = null; bgColorInput.value = "#ffffff"; });
+hollowChk.addEventListener("change", function () {
+  bgColorField.classList.toggle("hidden", !hollowChk.checked);
+});
+preview.addEventListener("click", openPreview);
+modalClose.addEventListener("click", closePreview);
+modalBackdrop.addEventListener("click", closePreview);
+modalDl.addEventListener("click", function () { download(); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePreview(); });
+zoomIn.addEventListener("click", function () { zoomBy(1.25); });
+zoomOut.addEventListener("click", function () { zoomBy(1 / 1.25); });
+zoomFit.addEventListener("click", fitZoom);
+modalBody.addEventListener("wheel", function (e) {
+  if (!pvSvg) return;
+  e.preventDefault();
+  var factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+  var rect = modalBody.getBoundingClientRect();
+  var mx = e.clientX - rect.left + modalBody.scrollLeft;
+  var my = e.clientY - rect.top + modalBody.scrollTop;
+  var old = pvScale;
+  var s = Math.max(0.05, Math.min(20, old * factor));
+  setZoom(s, false);
+  modalBody.scrollLeft = mx * (s / old) - (e.clientX - rect.left);
+  modalBody.scrollTop = my * (s / old) - (e.clientY - rect.top);
+}, { passive: false });
+modalBody.addEventListener("pointerdown", function (e) {
+  if (!pvSvg) return;
+  pvDragging = true; pvLastX = e.clientX; pvLastY = e.clientY;
+  modalBody.style.cursor = "grabbing";
+});
+window.addEventListener("pointermove", function (e) {
+  if (!pvDragging) return;
+  modalBody.scrollLeft -= (e.clientX - pvLastX);
+  modalBody.scrollTop -= (e.clientY - pvLastY);
+  pvLastX = e.clientX; pvLastY = e.clientY;
+});
+window.addEventListener("pointerup", function () {
+  pvDragging = false;
+  modalBody.style.cursor = "";
+});
+
+function loadFile(file) {
+  if (!file.type || file.type.indexOf("image/") !== 0) { alert("请选择图片文件"); return; }
+  imgName = (file.name || "图片").replace(/\.[^.]+$/, "");
+  nameInput.value = "";
+  var reader = new FileReader();
+  reader.onload = function () {
+    var im = new Image();
+    im.onload = function () {
+      img = im;
+      imgRatio = im.naturalWidth / im.naturalHeight;
+      // 默认尺寸 = 图片原始像素尺寸（等比 1:1）
+      colsInput.value = Math.max(1, Math.min(2000, Math.round(im.naturalWidth)));
+      rowsInput.value = Math.max(1, Math.min(2000, Math.round(im.naturalHeight)));
+      dropZone.classList.add("hidden");
+      paramCard.classList.remove("hidden");
+      generate();
+    };
+    im.onerror = function () { alert("图片加载失败"); };
+    im.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function generate() {
+  var cols = parseInt(colsInput.value, 10) || 1;
+  var rows = parseInt(rowsInput.value, 10) || 1;
+  cols = Math.max(1, Math.min(2000, cols));
+  rows = Math.max(1, Math.min(2000, rows));
+
+  // 采样：把原图缩到 cols × rows，每格取平均色
+  var c = document.createElement("canvas");
+  c.width = cols; c.height = rows;
+  var ctx = c.getContext("2d");
+  ctx.drawImage(img, 0, 0, cols, rows);
+  var data;
+  try { data = ctx.getImageData(0, 0, cols, rows).data; }
+  catch (e) { alert("读取图片像素失败，请换一张图片"); return; }
+
+  var px = new Float32Array(cols * rows * 3);
+  for (var i = 0; i < cols * rows; i++) {
+    var a = data[i * 4 + 3];
+    if (a < 128) { px[i * 3] = 255; px[i * 3 + 1] = 255; px[i * 3 + 2] = 255; }
+    else { px[i * 3] = data[i * 4]; px[i * 3 + 1] = data[i * 4 + 1]; px[i * 3 + 2] = data[i * 4 + 2]; }
+  }
+
+  var dither = ditherChk.checked;
+  var hollow = hollowChk.checked;
+  var bg = null, tol = 30;
+  if (hollow) {
+    tol = parseInt(tolInput.value, 10); if (isNaN(tol) || tol < 0) tol = 30;
+    if (manualBg) {
+      var hx = manualBg.slice(1);
+      bg = [parseInt(hx.slice(0, 2), 16), parseInt(hx.slice(2, 4), 16), parseInt(hx.slice(4, 6), 16)];
+    } else {
+      var c0 = 0, c1 = (cols - 1) * 3, c2 = (rows - 1) * cols * 3, c3 = ((rows - 1) * cols + cols - 1) * 3;
+      bg = [(px[c0] + px[c1] + px[c2] + px[c3]) / 4,
+            (px[c0 + 1] + px[c1 + 1] + px[c2 + 1] + px[c3 + 1]) / 4,
+            (px[c0 + 2] + px[c1 + 2] + px[c2 + 2] + px[c3 + 2]) / 4];
+    }
+  }
+  var grid = new Array(rows);
+  for (var y = 0; y < rows; y++) {
+    grid[y] = new Array(cols);
+    for (var x = 0; x < cols; x++) {
+      var idx = (y * cols + x) * 3;
+      var cr = px[idx], cg = px[idx + 1], cb = px[idx + 2];
+      if (hollow && bg && Math.max(Math.abs(cr - bg[0]), Math.abs(cg - bg[1]), Math.abs(cb - bg[2])) <= tol) {
+        grid[y][x] = -1;
+        continue;
+      }
+      var p = nearestColor(cr, cg, cb);
+      grid[y][x] = p;
+      if (dither) {
+        var er = cr - PAL[p].r, eg = cg - PAL[p].g, eb = cb - PAL[p].b;
+        if (x + 1 < cols) {
+          px[idx + 3] += er * 7 / 16; px[idx + 4] += eg * 7 / 16; px[idx + 5] += eb * 7 / 16;
+        }
+        if (y + 1 < rows) {
+          var dl = ((y + 1) * cols + (x - 1)) * 3, dc = ((y + 1) * cols + x) * 3, dr2 = ((y + 1) * cols + (x + 1)) * 3;
+          if (x > 0) { px[dl] += er * 3 / 16; px[dl + 1] += eg * 3 / 16; px[dl + 2] += eb * 3 / 16; }
+          px[dc] += er * 5 / 16; px[dc + 1] += eg * 5 / 16; px[dc + 2] += eb * 5 / 16;
+          if (x + 1 < cols) { px[dr2] += er * 1 / 16; px[dr2 + 1] += eg * 1 / 16; px[dr2 + 2] += eb * 1 / 16; }
+        }
+      }
+    }
+  }
+
+  result = { cols: cols, rows: rows, grid: grid };
+  historyStack.length = 0;
+  if (limitInput.value) {
+    var target = parseInt(limitInput.value, 10);
+    if (target > 0) { snapshot(); autoReduce(target); }
+  }
+  if (hollow) trimGrid();
+  renderPreview();
+}
+
+function replaceCode(fromCode, toCode) {
+  var toIdx = PAL_IDX[toCode];
+  for (var y = 0; y < result.rows; y++) {
+    for (var x = 0; x < result.cols; x++) {
+      var v = result.grid[y][x];
+      if (v < 0) continue;
+      if (PAL[v].code === fromCode) result.grid[y][x] = toIdx;
+    }
+  }
+}
+
+function snapshot() {
+  var flat = new Int16Array(result.cols * result.rows);
+  for (var y = 0; y < result.rows; y++)
+    for (var x = 0; x < result.cols; x++)
+      flat[y * result.cols + x] = result.grid[y][x];
+  historyStack.push({ cols: result.cols, rows: result.rows, grid: flat });
+  if (historyStack.length > 20) historyStack.shift();
+}
+
+function undo() {
+  var s = historyStack.pop();
+  if (!s) return;
+  var g = new Array(s.rows);
+  for (var y = 0; y < s.rows; y++) {
+    g[y] = new Array(s.cols);
+    for (var x = 0; x < s.cols; x++) g[y][x] = s.grid[y * s.cols + x];
+  }
+  result.cols = s.cols; result.rows = s.rows; result.grid = g;
+  renderPreview();
+}
+
+function autoReduce(target) {
+  var counts = {};
+  for (var y = 0; y < result.rows; y++) for (var x = 0; x < result.cols; x++) {
+    var v = result.grid[y][x];
+    if (v < 0) continue;
+    var code = PAL[v].code;
+    counts[code] = (counts[code] || 0) + 1;
+  }
+  var codes = Object.keys(counts);
+  while (codes.length > target) {
+    var minCode = codes[0];
+    for (var i = 0; i < codes.length; i++) if (counts[codes[i]] < counts[minCode]) minCode = codes[i];
+    var src = PAL[PAL_IDX[minCode]];
+    var bestCode = null, bestD = Infinity;
+    for (var j = 0; j < codes.length; j++) {
+      var c = codes[j];
+      if (c === minCode) continue;
+      var p = PAL[PAL_IDX[c]];
+      var d = palDist(src, p);
+      if (d < bestD) { bestD = d; bestCode = c; }
+    }
+    replaceCode(minCode, bestCode);
+    counts[bestCode] += counts[minCode];
+    delete counts[minCode];
+    codes = Object.keys(counts);
+  }
+}
+
+function trimGrid() {
+  var minR = result.rows, maxR = -1, minC = result.cols, maxC = -1;
+  for (var y = 0; y < result.rows; y++) for (var x = 0; x < result.cols; x++) {
+    if (result.grid[y][x] >= 0) {
+      if (y < minR) minR = y; if (y > maxR) maxR = y;
+      if (x < minC) minC = x; if (x > maxC) maxC = x;
+    }
+  }
+  if (maxR < 0) return;
+  var newRows = maxR - minR + 1, newCols = maxC - minC + 1;
+  var newGrid = new Array(newRows);
+  for (var y = 0; y < newRows; y++) {
+    newGrid[y] = new Array(newCols);
+    for (var x = 0; x < newCols; x++) newGrid[y][x] = result.grid[minR + y][minC + x];
+  }
+  result.cols = newCols; result.rows = newRows; result.grid = newGrid;
+}
+
+function renderPreview() {
+  var cols = result.cols, rows = result.rows;
+  preview.width = cols; preview.height = rows;
+  var ctx = preview.getContext("2d");
+  var imgData = ctx.createImageData(cols, rows);
+  var counts = {};
+  var totalBeads = 0;
+  for (var y = 0; y < rows; y++) {
+    for (var x = 0; x < cols; x++) {
+      var v = result.grid[y][x];
+      var i = (y * cols + x) * 4;
+      if (v < 0) { imgData.data[i] = 0; imgData.data[i + 1] = 0; imgData.data[i + 2] = 0; imgData.data[i + 3] = 0; continue; }
+      var p = PAL[v];
+      imgData.data[i] = p.r; imgData.data[i + 1] = p.g; imgData.data[i + 2] = p.b; imgData.data[i + 3] = 255;
+      counts[p.code] = (counts[p.code] || 0) + 1;
+      totalBeads++;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  var codes = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+  statsEl.textContent = "共 " + codes.length + " 色 · " + totalBeads + " 颗";
+  undoBtn.disabled = historyStack.length === 0;
+  mergeHint.textContent = selectedCode
+    ? "已选中 " + selectedCode + "，点击要保留的颜色完成合并（再点自身取消）"
+    : "点击色块可合并颜色：先点要删除的颜色，再点要保留的颜色";
+  paletteEl.innerHTML = "";
+  codes.forEach(function (code) {
+    var hex = null;
+    for (var i = 0; i < PAL.length; i++) if (PAL[i].code === code) { hex = PAL[i].hex; break; }
+    var s = document.createElement("span");
+    s.className = "sw" + (code === selectedCode ? " sel" : "");
+    s.innerHTML = '<i style="background:' + hex + '"></i>' + code + ' × ' + counts[code];
+    s.addEventListener("click", function () {
+      if (selectedCode === null) {
+        selectedCode = code;
+      } else if (selectedCode === code) {
+        selectedCode = null;
+      } else {
+        snapshot();
+        replaceCode(selectedCode, code);
+        selectedCode = null;
+      }
+      renderPreview();
+    });
+    paletteEl.appendChild(s);
+  });
+
+  resultCard.classList.remove("hidden");
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function lum(p) { return (0.299 * p.r + 0.587 * p.g + 0.114 * p.b) / 255; }
+
+function buildGridLines(cols, rows, x0, y0, cell) {
+  var out = [];
+  var gridW = cols * cell, gridH = rows * cell;
+  // 普通格线（每个格子边界，每5/10格位置除外）
+  var norm = [];
+  for (var i = 1; i < cols; i++) {
+    if (i % 10 === 0 || i % 10 === 5) continue;
+    norm.push('M' + (x0 + i * cell) + ' ' + y0 + 'V' + (y0 + gridH));
+  }
+  for (var j = 1; j < rows; j++) {
+    if (j % 10 === 0 || j % 10 === 5) continue;
+    norm.push('M' + x0 + ' ' + (y0 + j * cell) + 'H' + (x0 + gridW));
+  }
+  if (norm.length) out.push('<path d="' + norm.join('') + '" fill="none" stroke="#72717A" stroke-width="0.65" stroke-opacity="0.56"/>');
+  // 中间第5格 虚线
+  var mid = [];
+  for (var i2 = 5; i2 < cols; i2 += 10) mid.push('M' + (x0 + i2 * cell) + ' ' + y0 + 'V' + (y0 + gridH));
+  for (var j2 = 5; j2 < rows; j2 += 10) mid.push('M' + x0 + ' ' + (y0 + j2 * cell) + 'H' + (x0 + gridW));
+  if (mid.length) out.push('<path d="' + mid.join('') + '" fill="none" stroke="#A73183" stroke-width="1.8" stroke-dasharray="7 4"/>');
+  // 每10格粗线 + 外框
+  var ten = [];
+  for (var i3 = 10; i3 < cols; i3 += 10) ten.push('M' + (x0 + i3 * cell) + ' ' + y0 + 'V' + (y0 + gridH));
+  for (var j3 = 10; j3 < rows; j3 += 10) ten.push('M' + x0 + ' ' + (y0 + j3 * cell) + 'H' + (x0 + gridW));
+  ten.push('M' + x0 + ' ' + y0 + 'V' + (y0 + gridH));
+  ten.push('M' + (x0 + gridW) + ' ' + y0 + 'V' + (y0 + gridH));
+  ten.push('M' + x0 + ' ' + y0 + 'H' + (x0 + gridW));
+  ten.push('M' + x0 + ' ' + (y0 + gridH) + 'H' + (x0 + gridW));
+  out.push('<path d="' + ten.join('') + '" fill="none" stroke="#2458A7" stroke-width="2.7"/>');
+  return out;
+}
+
+function buildRuler(cols, rows, x0, y0, cell) {
+  var out = [];
+  var gridW = cols * cell, gridH = rows * cell;
+  var fs = 12;
+  var top = y0 - 10, bottom = y0 + gridH + 20;
+  var left = x0 - 16, right = x0 + gridW + 16;
+  var midOffset = cell / 2 + 4;
+  for (var c = 1; c <= cols; c++) {
+    var cx = x0 + (c - 1) * cell + cell / 2;
+    out.push('<text x="' + cx + '" y="' + top + '" font-size="' + fs + '" text-anchor="middle" fill="#25252A">' + c + '</text>');
+    out.push('<text x="' + cx + '" y="' + bottom + '" font-size="' + fs + '" text-anchor="middle" fill="#25252A">' + c + '</text>');
+  }
+  for (var r = 1; r <= rows; r++) {
+    var ry = y0 + (r - 1) * cell + midOffset;
+    out.push('<text x="' + left + '" y="' + ry + '" font-size="' + fs + '" text-anchor="middle" fill="#25252A">' + r + '</text>');
+    out.push('<text x="' + right + '" y="' + ry + '" font-size="' + fs + '" text-anchor="middle" fill="#25252A">' + r + '</text>');
+  }
+  return out;
+}
+
+function buildSvg() {
+  var cols = result.cols, rows = result.rows;
+  var cell = 32;
+  var x0 = 40, y0 = 148;
+  var mark = markChk.checked;
+  var gridLines = gridLineChk.checked;
+  var ruler = rulerChk.checked;
+
+  var counts = {};
+  for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
+    var v = result.grid[y][x];
+    if (v < 0) continue;
+    var code = PAL[v].code;
+    counts[code] = (counts[code] || 0) + 1;
+  }
+  var used = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+  var totalBeads = 0;
+  used.forEach(function (c) { totalBeads += counts[c]; });
+
+  var gridW = cols * cell, gridH = rows * cell;
+  var legendY = y0 + gridH + 56;
+  var itemsPerRow = Math.max(1, Math.floor((gridW - x0) / 230));
+  var legendRows = Math.ceil(used.length / itemsPerRow);
+  var W = x0 + gridW + 44;
+  var H = legendY + 40 + legendRows * 58 + 20;
+
+  var out = [];
+  var title = imgName + " · " + cols + "×" + rows + " 格拼豆图纸";
+  out.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif">');
+  out.push('<title>' + esc(title) + '</title>');
+  out.push('<text x="' + x0 + '" y="62" font-size="30" fill="#302734" font-weight="700">' + esc(imgName) + '</text>');
+  out.push('<text x="' + x0 + '" y="98" font-size="18" fill="#302734">MARD 221  /  ' + cols + ' 列 × ' + rows + ' 行  /  ' + used.length + ' 色  /  ' + totalBeads + ' 颗</text>');
+
+  if (gridLines) {
+    out.push('<path d="M' + x0 + ' 116h26" fill="none" stroke="#2458A7" stroke-width="2.5"/>');
+    out.push('<text x="' + (x0 + 34) + '" y="121" font-size="13" fill="#555">每10格</text>');
+    out.push('<path d="M' + (x0 + 112) + ' 116h26" fill="none" stroke="#A73183" stroke-width="1.6" stroke-dasharray="6 4"/>');
+    out.push('<text x="' + (x0 + 146) + '" y="121" font-size="13" fill="#555">中间第5格</text>');
+    out.push('<path d="M' + (x0 + 246) + ' 116h26" fill="none" stroke="#72717A" stroke-width="0.7"/>');
+    out.push('<text x="' + (x0 + 280) + '" y="121" font-size="13" fill="#555">普通格线</text>');
+  }
+
+  out.push('<g id="beads" shape-rendering="crispEdges">');
+  for (var ry = 0; ry < rows; ry++) {
+    for (var cx = 0; cx < cols; cx++) {
+      var v = result.grid[ry][cx];
+      if (v < 0) continue;
+      var p = PAL[v];
+      out.push('<rect x="' + (x0 + cx * cell) + '" y="' + (y0 + ry * cell) + '" width="' + cell + '" height="' + cell + '" fill="' + p.hex + '" data-code="' + p.code + '"/>');
+    }
+  }
+  out.push('</g>');
+
+  if (gridLines) {
+    out.push('<g id="grid-lines" fill="none" shape-rendering="crispEdges">');
+    out.push.apply(out, buildGridLines(cols, rows, x0, y0, cell));
+    out.push('</g>');
+  }
+
+  if (ruler) {
+    out.push('<g id="ruler" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif">');
+    out.push.apply(out, buildRuler(cols, rows, x0, y0, cell));
+    out.push('</g>');
+  }
+
+  if (mark) {
+    out.push('<g id="codes" text-anchor="middle" font-size="9" font-weight="500">');
+    for (var my = 0; my < rows; my++) {
+      for (var mx = 0; mx < cols; mx++) {
+        var mv = result.grid[my][mx];
+        if (mv < 0) continue;
+        var mp = PAL[mv];
+        var txtFill = lum(mp) > 0.6 ? "#15121C" : "#FFFFFF";
+        out.push('<text x="' + (x0 + mx * cell + cell / 2) + '" y="' + (y0 + my * cell + cell / 2 + 3) + '" fill="' + txtFill + '">' + mp.code + '</text>');
+      }
+    }
+    out.push('</g>');
+  }
+
+  out.push('<g id="bead-legend">');
+  out.push('<text x="' + x0 + '" y="' + (legendY) + '" font-size="24" fill="#302734" font-weight="700">配色与用量</text>');
+  out.push('<text x="' + (x0 + gridW) + '" y="' + (legendY) + '" font-size="18" fill="#302734" text-anchor="end">色号 · 颗数</text>');
+  used.forEach(function (code, k) {
+    var p = null;
+    for (var i = 0; i < PAL.length; i++) if (PAL[i].code === code) { p = PAL[i]; break; }
+    var col = k % itemsPerRow, row = Math.floor(k / itemsPerRow);
+    var ix = x0 + col * 230, iy = legendY + 18 + row * 58;
+    out.push('<path d="M' + ix + ' ' + iy + ' h42 v42 h-42Z" fill="' + p.hex + '" stroke="#808997" stroke-width="1" data-code="' + code + '" data-count="' + counts[code] + '"/>');
+    out.push('<text x="' + (ix + 58) + '" y="' + (iy + 30) + '" font-size="20" fill="#302734" font-weight="700">' + code + '</text>');
+    out.push('<text x="' + (ix + 58) + '" y="' + (iy + 30) + '" font-size="16" fill="#555" dx="' + (code.length * 14 + 6) + '">' + counts[code] + ' 颗</text>');
+  });
+  out.push('</g>');
+  out.push('</svg>');
+  return out.join("");
+}
+
+function openPreview() {
+  if (!result) return;
+  modalBody.innerHTML = buildSvg();
+  pvSvg = modalBody.querySelector("svg");
+  if (!pvSvg) return;
+  pvW = pvSvg.viewBox.baseVal.width;
+  pvH = pvSvg.viewBox.baseVal.height;
+  modalTitle.textContent = imgName + " · " + result.cols + "×" + result.rows + " 格";
+  previewModal.classList.remove("hidden");
+  fitZoom();
+}
+
+function closePreview() {
+  previewModal.classList.add("hidden");
+  modalBody.innerHTML = "";
+  pvSvg = null;
+}
+
+function setZoom(s, isFit) {
+  pvScale = s;
+  pvSvg.style.width = Math.round(pvW * s) + "px";
+  pvSvg.style.height = Math.round(pvH * s) + "px";
+  zoomLabel.textContent = isFit ? "适应" : Math.round(s * 100) + "%";
+}
+
+function fitZoom() {
+  var bw = modalBody.clientWidth - 32, bh = modalBody.clientHeight - 32;
+  if (bw <= 40) bw = 600;
+  if (bh <= 40) bh = 600;
+  var s = Math.min(bw / pvW, bh / pvH);
+  if (s > 4) s = 4;
+  if (s < 0.02) s = 0.02;
+  setZoom(s, true);
+}
+
+function zoomBy(factor) {
+  var s = Math.max(0.05, Math.min(20, pvScale * factor));
+  setZoom(s, false);
+}
+
+function download() {
+  if (!result) return;
+  var svgText = buildSvg();
+  var blob = new Blob([svgText], { type: "image/svg+xml" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  var base = (nameInput.value && nameInput.value.trim()) || imgName;
+  base = base.replace(/[\\/:*?"<>|]/g, "-").trim() || imgName;
+  a.download = base + "_" + result.cols + "x" + result.rows + ".svg";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>

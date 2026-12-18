@@ -201,6 +201,48 @@
   .dialog-msg { font-size: 13px; color: var(--muted); line-height: 1.6; word-break: break-all; }
   .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 
+  /* 尺寸后缀 */
+  .work-size { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; white-space: nowrap; }
+
+  /* 标签 */
+  .work-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+  .tag-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 20px;
+    font-size: 11px; color: var(--accent); background: rgba(76,154,255,.12); border: 1px solid rgba(76,154,255,.35);
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .tag-chip .x { font-weight: 700; opacity: .7; }
+  .tag-chip .x:hover { opacity: 1; }
+
+  .lib-tags { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  .lib-tag-btn {
+    appearance: none; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
+    padding: 3px 11px; border-radius: 20px; font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+  .lib-tag-btn.active { color: var(--text); border-color: var(--accent); font-weight: 600; }
+  .lib-tag-btn.all { color: var(--text); }
+
+  .lib-batch-bar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px;
+    border-bottom: 1px solid var(--line); background: rgba(76,154,255,.06);
+  }
+  .batch-all { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); cursor: pointer; }
+  .batch-count { font-size: 12px; color: var(--muted); flex: 1; }
+
+  .work-check {
+    width: 18px; height: 18px; flex-shrink: 0; cursor: pointer; accent-color: var(--accent);
+  }
+  .work.batch-sel { border-color: var(--accent); background: rgba(76,154,255,.08); }
+
+  .tag-add-row { display: flex; gap: 8px; }
+  .tag-add-row input {
+    flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); font-size: 13px; outline: none; min-width: 0;
+  }
+  .tag-add-row input:focus { border-color: var(--accent); }
+  .tag-chip-list { display: flex; gap: 6px; flex-wrap: wrap; min-height: 22px; }
+  .tag-chip-list:empty::after { content: "暂无标签"; color: var(--muted); font-size: 12px; }
+
   @media (max-width: 560px) {
     #menu { width: 210px; }
   }
@@ -253,6 +295,7 @@
     <div class="lib-head">
       <span class="lib-title">拼豆库</span>
       <div class="lib-head-actions">
+        <button class="btn small" id="libBatchToggle">批量</button>
         <button class="btn small" id="libExport">导出</button>
         <button class="btn small" id="libImport">导入</button>
         <button class="btn small primary" id="libUpload">上传图纸</button>
@@ -269,6 +312,14 @@
       <button class="lib-sort-btn active" data-libsort="name" type="button">名称</button>
       <button class="lib-sort-btn" data-libsort="time" type="button">时间</button>
     </div>
+    <div class="lib-tags" id="libTags"></div>
+    <div class="lib-batch-bar" id="libBatchBar" style="display:none">
+      <label class="batch-all"><input type="checkbox" id="batchSelectAll" /> 全选</label>
+      <span class="batch-count" id="batchCount">已选 0</span>
+      <button class="btn small" id="batchAddTag" type="button">加标签</button>
+      <button class="btn small" id="batchRemoveTag" type="button">移除标签</button>
+      <button class="btn small danger" id="batchDelete" type="button">删除</button>
+    </div>
     <div class="lib-list" id="libList"></div>
     <div class="lib-empty" id="libEmpty" style="display:none">当前分类暂无作品</div>
   </div>
@@ -284,6 +335,21 @@
       <button class="btn small" id="dedupCancel" type="button">取消</button>
       <button class="btn small" id="dedupAdd" type="button">新增</button>
       <button class="btn small primary" id="dedupReplace" type="button">替换</button>
+    </div>
+  </div>
+</div>
+
+<div id="tagDialog" class="dialog-overlay hidden">
+  <div class="dialog">
+    <div class="dialog-title" id="tagDialogTitle">编辑标签</div>
+    <div class="tag-add-row">
+      <input id="tagInput" type="text" placeholder="输入标签名后回车添加" />
+      <button class="btn small" id="tagAddBtn" type="button">添加</button>
+    </div>
+    <div class="tag-chip-list" id="tagChipList"></div>
+    <div class="dialog-actions">
+      <button class="btn small" id="tagCancel" type="button">取消</button>
+      <button class="btn small primary" id="tagSave" type="button">保存</button>
     </div>
   </div>
 </div>
@@ -417,6 +483,9 @@
       svgText: text,
       completed: [],
       totalColors: data.colorList.length,
+      cols: data.cols,
+      rows: data.rows,
+      tags: [],
       createdAt: Date.now(),
       updatedAt: Date.now()
     };
@@ -1280,6 +1349,9 @@
   // ===================== Library =====================
   var libActiveTab = "all";
   var libSortKey = "name";
+  var libTagFilter = new Set();   // 多选标签筛选（并集）
+  var batchMode = false;          // 批量模式
+  var batchSelected = new Set();  // 批量选中的 work id
 
   function openWork(work) {
     state.workId = work.id;
@@ -1297,9 +1369,26 @@
     var total = work.totalColors || 0;
     var pct = total > 0 ? Math.round(done / total * 100) : 0;
     var isDone = total > 0 && done >= total;
+    var tags = (work.tags || []).slice();
 
     var card = document.createElement("div");
     card.className = "work" + (isDone ? " done" : "");
+
+    // 批量模式复选框
+    if (batchMode) {
+      var check = document.createElement("input");
+      check.type = "checkbox";
+      check.className = "work-check";
+      check.checked = batchSelected.has(work.id);
+      card.classList.toggle("batch-sel", check.checked);
+      check.addEventListener("change", function () {
+        if (check.checked) batchSelected.add(work.id);
+        else batchSelected.delete(work.id);
+        card.classList.toggle("batch-sel", check.checked);
+        updateBatchBar();
+      });
+      card.appendChild(check);
+    }
 
     var thumb = document.createElement("canvas");
     thumb.className = "work-thumb";
@@ -1311,11 +1400,24 @@
     var title = document.createElement("div");
     title.className = "work-title";
     title.textContent = work.title || work.fileName || "未命名";
+    var sizeSpan = document.createElement("span");
+    sizeSpan.className = "work-size";
+    title.appendChild(sizeSpan);
+    if (work.cols && work.rows) {
+      sizeSpan.textContent = work.cols + "×" + work.rows;
+    } else {
+      fillWorkSize(work, sizeSpan);
+    }
 
     var meta = document.createElement("div");
     meta.className = "work-meta";
     var dateStr = work.updatedAt ? new Date(work.updatedAt).toLocaleDateString("zh-CN") : "";
     meta.textContent = (isDone ? "已完成" : "进行中") + " · " + done + "/" + total + " 色" + (dateStr ? " · " + dateStr : "");
+
+    var tagWrap = document.createElement("div");
+    tagWrap.className = "work-tags";
+    tags.forEach(function (t) { tagWrap.appendChild(makeTagChip(t, false, null)); });
+    if (!tags.length) tagWrap.style.display = "none";
 
     var barWrap = document.createElement("div");
     barWrap.className = "work-bar-wrap";
@@ -1324,7 +1426,7 @@
     bar.style.width = pct + "%";
     barWrap.appendChild(bar);
 
-    info.appendChild(title); info.appendChild(meta); info.appendChild(barWrap);
+    info.appendChild(title); info.appendChild(meta); info.appendChild(tagWrap); info.appendChild(barWrap);
 
     var actions = document.createElement("div");
     actions.className = "work-actions";
@@ -1332,6 +1434,10 @@
     openBtn.className = "btn primary small";
     openBtn.textContent = "打开";
     openBtn.addEventListener("click", function () { openWork(work); });
+    var tagBtn = document.createElement("button");
+    tagBtn.className = "btn small";
+    tagBtn.textContent = "标签";
+    tagBtn.addEventListener("click", function () { openTagDialogSingle(work); });
     var delBtn = document.createElement("button");
     delBtn.className = "btn small danger";
     delBtn.textContent = "删除";
@@ -1340,7 +1446,7 @@
         libDelete(work.id).then(function () { renderLibrary(); });
       }
     });
-    actions.appendChild(openBtn); actions.appendChild(delBtn);
+    actions.appendChild(openBtn); actions.appendChild(tagBtn); actions.appendChild(delBtn);
 
     card.appendChild(thumb); card.appendChild(info); card.appendChild(actions);
     renderThumb(work, thumb);
@@ -1420,24 +1526,213 @@
     });
   }
 
+  var currentLibWorks = [];
+
+  // 旧图纸无 cols/rows 时懒解析补齐
+  function fillWorkSize(work, span) {
+    libGetSvg(work.id).then(function (text) {
+      if (!text) return;
+      try {
+        var d = parseSvg(text);
+        if (d.cols && d.rows) {
+          span.textContent = d.cols + "×" + d.rows;
+          libPatch(work.id, { cols: d.cols, rows: d.rows });
+        }
+      } catch (e) {}
+    });
+  }
+
+  function makeTagChip(tag, removable, onRemove) {
+    var chip = document.createElement("span");
+    chip.className = "tag-chip";
+    chip.textContent = tag;
+    if (removable) {
+      var x = document.createElement("span");
+      x.className = "x";
+      x.textContent = "×";
+      x.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (onRemove) onRemove(tag);
+      });
+      chip.appendChild(x);
+    }
+    return chip;
+  }
+
+  function renderLibTags(works) {
+    var all = new Set();
+    works.forEach(function (w) { (w.tags || []).forEach(function (t) { all.add(t); }); });
+    var tags = Array.from(all).sort(function (a, b) { return a.localeCompare(b, "zh-CN"); });
+    var wrap = document.getElementById("libTags");
+    wrap.innerHTML = "";
+    if (!tags.length) { wrap.style.display = "none"; return; }
+    wrap.style.display = "";
+    var allBtn = document.createElement("button");
+    allBtn.className = "lib-tag-btn all" + (libTagFilter.size === 0 ? " active" : "");
+    allBtn.textContent = "全部";
+    allBtn.addEventListener("click", function () {
+      libTagFilter.clear();
+      renderLibrary();
+    });
+    wrap.appendChild(allBtn);
+    tags.forEach(function (t) {
+      var b = document.createElement("button");
+      b.className = "lib-tag-btn" + (libTagFilter.has(t) ? " active" : "");
+      b.textContent = t;
+      b.addEventListener("click", function () {
+        if (libTagFilter.has(t)) libTagFilter.delete(t);
+        else libTagFilter.add(t);
+        renderLibrary();
+      });
+      wrap.appendChild(b);
+    });
+  }
+
+  function updateBatchBarVisibility() {
+    document.getElementById("libBatchBar").style.display = batchMode ? "flex" : "none";
+  }
+
+  function updateBatchBar() {
+    var list = currentLibWorks || [];
+    document.getElementById("batchCount").textContent = "已选 " + batchSelected.size;
+    var allSelected = list.length > 0 && list.every(function (w) { return batchSelected.has(w.id); });
+    document.getElementById("batchSelectAll").checked = allSelected;
+    var hasSel = batchSelected.size > 0;
+    document.getElementById("batchDelete").disabled = !hasSel;
+    document.getElementById("batchAddTag").disabled = !hasSel;
+    document.getElementById("batchRemoveTag").disabled = !hasSel;
+  }
+
+  function toggleBatchMode() {
+    batchMode = !batchMode;
+    if (!batchMode) batchSelected.clear();
+    document.getElementById("libBatchToggle").classList.toggle("active", batchMode);
+    updateBatchBarVisibility();
+    renderLibrary();
+  }
+
+  var tagCtx = null;
+  var tagEditSet = new Set();
+
+  function openTagDialog(opts) {
+    tagCtx = opts;
+    tagEditSet = new Set(opts.initialTags || []);
+    var title = document.getElementById("tagDialogTitle");
+    var saveBtn = document.getElementById("tagSave");
+    if (opts.mode === "batchRemove") {
+      title.textContent = "移除标签（" + opts.workIds.length + " 张）· 点 × 移除";
+      saveBtn.style.display = "none";
+    } else if (opts.mode === "single") {
+      title.textContent = "编辑标签";
+      saveBtn.style.display = "";
+    } else {
+      title.textContent = "添加标签（" + opts.workIds.length + " 张）";
+      saveBtn.style.display = "";
+    }
+    document.getElementById("tagInput").value = "";
+    renderTagDialog();
+    document.getElementById("tagDialog").classList.remove("hidden");
+    setTimeout(function () { document.getElementById("tagInput").focus(); }, 0);
+  }
+
+  function closeTagDialog() {
+    document.getElementById("tagDialog").classList.add("hidden");
+    tagCtx = null;
+    tagEditSet.clear();
+  }
+
+  function renderTagDialog() {
+    var list = document.getElementById("tagChipList");
+    list.innerHTML = "";
+    var arr = Array.from(tagEditSet).sort();
+    arr.forEach(function (t) {
+      list.appendChild(makeTagChip(t, true, function (tag) {
+        tagEditSet.delete(tag);
+        if (tagCtx && tagCtx.mode === "batchRemove") {
+          applyBatchRemoveTags([tag]);
+          if (tagEditSet.size === 0) closeTagDialog();
+        }
+        renderTagDialog();
+      }));
+    });
+  }
+
+  function addTagToDialog() {
+    var input = document.getElementById("tagInput");
+    var v = input.value.trim();
+    if (!v) return;
+    tagEditSet.add(v);
+    input.value = "";
+    renderTagDialog();
+  }
+
+  function openTagDialogSingle(work) {
+    openTagDialog({ mode: "single", workId: work.id, initialTags: work.tags || [] });
+  }
+
+  function saveTagDialog() {
+    if (!tagCtx) return;
+    var tags = Array.from(tagEditSet);
+    if (tagCtx.mode === "single") {
+      libPatch(tagCtx.workId, { tags: tags }).then(function () { closeTagDialog(); renderLibrary(); });
+    } else if (tagCtx.mode === "batchAdd") {
+      var ids = new Set(tagCtx.workIds);
+      libList().then(function (works) {
+        var jobs = [];
+        works.forEach(function (w) {
+          if (!ids.has(w.id)) return;
+          var merged = (w.tags || []).slice();
+          tags.forEach(function (t) { if (merged.indexOf(t) === -1) merged.push(t); });
+          jobs.push(libPatch(w.id, { tags: merged }));
+        });
+        Promise.all(jobs).then(function () { closeTagDialog(); renderLibrary(); });
+      });
+    }
+  }
+
+  function applyBatchRemoveTags(tags) {
+    var ids = new Set(tagCtx.workIds);
+    libList().then(function (works) {
+      var jobs = [];
+      works.forEach(function (w) {
+        if (!ids.has(w.id)) return;
+        var newTags = (w.tags || []).filter(function (t) { return tags.indexOf(t) === -1; });
+        jobs.push(libPatch(w.id, { tags: newTags }));
+      });
+      Promise.all(jobs).then(function () { renderLibrary(); });
+    });
+  }
+
   function renderLibrary() {
     libList().then(function (works) {
       works = sortWorks(works);
       updateLibSortBtns();
+      renderLibTags(works);
       var unfinished = works.filter(function (w) { return (w.completed || []).length < (w.totalColors || 0); });
       var finished = works.filter(function (w) { return (w.completed || []).length >= (w.totalColors || 0); });
       document.getElementById("libAllCount").textContent = works.length;
       document.getElementById("libUnfinishedCount").textContent = unfinished.length;
       document.getElementById("libFinishedCount").textContent = finished.length;
       var list = libActiveTab === "finished" ? finished : (libActiveTab === "unfinished" ? unfinished : works);
+      if (libTagFilter.size) {
+        list = list.filter(function (w) {
+          return (w.tags || []).some(function (t) { return libTagFilter.has(t); });
+        });
+      }
+      currentLibWorks = list;
       var listEl = document.getElementById("libList");
       listEl.innerHTML = "";
       document.getElementById("libEmpty").style.display = list.length ? "none" : "block";
       list.forEach(function (work) { listEl.appendChild(buildWorkCard(work)); });
+      updateBatchBar();
     });
   }
 
   function openLibrary() {
+    batchMode = false;
+    batchSelected.clear();
+    document.getElementById("libBatchToggle").classList.remove("active");
+    updateBatchBarVisibility();
     document.getElementById("library").classList.remove("hidden");
     renderLibrary();
   }
@@ -1638,6 +1933,53 @@
       libSortKey = btn.dataset.libsort;
       renderLibrary();
     });
+  });
+
+  // 批量模式
+  document.getElementById("libBatchToggle").addEventListener("click", toggleBatchMode);
+  document.getElementById("batchSelectAll").addEventListener("change", function () {
+    var list = currentLibWorks || [];
+    var allSelected = list.length > 0 && list.every(function (w) { return batchSelected.has(w.id); });
+    if (allSelected) {
+      list.forEach(function (w) { batchSelected.delete(w.id); });
+    } else {
+      list.forEach(function (w) { batchSelected.add(w.id); });
+    }
+    renderLibrary();
+  });
+  document.getElementById("batchDelete").addEventListener("click", function () {
+    if (!batchSelected.size) return;
+    if (!confirm("确定删除选中的 " + batchSelected.size + " 张图纸？此操作不可恢复。")) return;
+    var ids = Array.from(batchSelected);
+    Promise.all(ids.map(function (id) { return libDelete(id); })).then(function () {
+      batchSelected.clear();
+      renderLibrary();
+    });
+  });
+  document.getElementById("batchAddTag").addEventListener("click", function () {
+    if (!batchSelected.size) return;
+    openTagDialog({ mode: "batchAdd", workIds: Array.from(batchSelected), initialTags: [] });
+  });
+  document.getElementById("batchRemoveTag").addEventListener("click", function () {
+    if (!batchSelected.size) return;
+    var union = new Set();
+    libList().then(function (works) {
+      var ids = new Set(batchSelected);
+      works.forEach(function (w) { if (ids.has(w.id)) (w.tags || []).forEach(function (t) { union.add(t); }); });
+      if (!union.size) { toast("选中的图纸没有标签"); return; }
+      openTagDialog({ mode: "batchRemove", workIds: Array.from(batchSelected), initialTags: Array.from(union) });
+    });
+  });
+
+  // 标签对话框
+  document.getElementById("tagAddBtn").addEventListener("click", addTagToDialog);
+  document.getElementById("tagInput").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); addTagToDialog(); }
+  });
+  document.getElementById("tagSave").addEventListener("click", saveTagDialog);
+  document.getElementById("tagCancel").addEventListener("click", closeTagDialog);
+  document.getElementById("tagDialog").addEventListener("click", function (e) {
+    if (e.target === this) closeTagDialog();
   });
 
   window.addEventListener("resize", function () {

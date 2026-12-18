@@ -952,8 +952,9 @@
   function fitToScreen() {
     if (!baseCanvas) return;
     var w = stage.clientWidth, h = stage.clientHeight;
-    var W = state.imgW || (state.cols * state.cellSize);
-    var H = state.imgH || (state.rows * state.cellSize);
+    // 只按「拼豆格子区」适配，忽略 SVG 里的标题/图例等装饰性头部
+    var W = state.cols * state.cellSize;
+    var H = state.rows * state.cellSize;
     var scale = Math.min(w / W, h / H) * 0.97;
     scale = Math.min(scale, 4);
     state.scale = scale;

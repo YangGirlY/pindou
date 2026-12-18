@@ -213,6 +213,9 @@
   }
   .tag-chip .x { font-weight: 700; opacity: .7; }
   .tag-chip .x:hover { opacity: 1; }
+  .tag-chip.opt { color: var(--muted); background: transparent; border-style: dashed; border-color: var(--line); }
+  .tag-chip.opt::before { content: "+ "; }
+  .tag-chip.opt:hover { color: var(--accent); border-color: var(--accent); }
 
   .lib-filter-row { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
   .lib-filter-label { font-size: 12px; color: var(--muted); flex-shrink: 0; }
@@ -1685,6 +1688,7 @@
 
   var tagCtx = null;
   var tagEditSet = new Set();
+  var availableTags = [];   // 库中已有的全部标签（用于打标签时快捷点选）
 
   function openTagDialog(opts) {
     tagCtx = opts;
@@ -1702,7 +1706,12 @@
       saveBtn.style.display = "";
     }
     document.getElementById("tagInput").value = "";
-    renderTagDialog();
+    libList().then(function (works) {
+      var set = new Set();
+      works.forEach(function (w) { (w.tags || []).forEach(function (t) { set.add(t); }); });
+      availableTags = Array.from(set).sort(function (a, b) { return a.localeCompare(b, "zh-CN"); });
+      renderTagDialog();
+    });
     document.getElementById("tagDialog").classList.remove("hidden");
     setTimeout(function () { document.getElementById("tagInput").focus(); }, 0);
   }
@@ -1727,6 +1736,19 @@
         renderTagDialog();
       }));
     });
+    if (tagCtx && tagCtx.mode !== "batchRemove") {
+      availableTags.forEach(function (t) {
+        if (tagEditSet.has(t)) return;
+        var chip = document.createElement("span");
+        chip.className = "tag-chip opt";
+        chip.textContent = t;
+        chip.addEventListener("click", function () {
+          tagEditSet.add(t);
+          renderTagDialog();
+        });
+        list.appendChild(chip);
+      });
+    }
   }
 
   function addTagToDialog() {

@@ -307,6 +307,7 @@
           <span class="menu-actions">
             <span class="clear" id="btnMerge">合并</span>
             <span class="clear" id="btnClear">清除选中</span>
+            <span class="clear" id="btnHollow" title="镂空已完成：开启后已完成的色号只显示编号，不填充颜色">镂空已完成</span>
           </span>
         </div>
         <input id="search" type="text" placeholder="搜索色号 / 颜色…" />
@@ -597,6 +598,7 @@
     refs: null,
     svgText: null, fileName: null,
     completed: new Set(),
+    hollowDone: false,   // 镂空模式：已完成的色号只显示编号、不填充颜色
     workId: null, createdAt: null,
   };
 
@@ -908,14 +910,23 @@
     return { c0: c0, c1: c1, r0: r0, r1: r1 };
   }
 
+  function isHollowHex(hex) {
+    return state.hollowDone && state.completed.has(hex);
+  }
+
   function drawBoard(s, W, H) {
     var v = visibleRange(s);
+    var hollow = state.hollowDone;
     for (var r = v.r0; r <= v.r1; r++) {
       var row = state.grid[r];
       for (var c = v.c0; c <= v.c1; c++) {
         var hex = row[c];
         if (!hex) continue;
-        ctx.fillStyle = hex;
+        if (hollow && state.completed.has(hex)) {
+          ctx.fillStyle = "rgba(255,255,255,0.06)";  // 镂空：浅底不填色
+        } else {
+          ctx.fillStyle = hex;
+        }
         ctx.fillRect(c * s, r * s, s, s);
       }
     }
@@ -962,10 +973,20 @@
         if (!hex) continue;
         var selected = selSet && selSet.has(hex);
         ctx.globalAlpha = selected ? 1 : (selSet ? 0.3 : 1);
-        drawLabel(ctx, c * s + s / 2, r * s + s / 2, state.codeMap.get(hex) || hex, hex);
+        var code = state.codeMap.get(hex) || hex;
+        if (isHollowHex(hex)) drawHollowLabel(ctx, c * s + s / 2, r * s + s / 2, code);
+        else drawLabel(ctx, c * s + s / 2, r * s + s / 2, code, hex);
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  function drawHollowLabel(g, x, y, code) {
+    g.font = "600 " + Math.round(state.cellSize * 0.36) + "px Menlo, Consolas, monospace";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#9aa3ad";
+    g.fillText(code, x, y);
   }
 
   function drawLabel(g, x, y, code, hex) {
@@ -1039,9 +1060,9 @@
       ctx.fillStyle = "rgba(18,20,24,0.6)";
       ctx.fillRect(0, 0, W, H);
 
-      // 选中色块高亮（各自用原色填充，便于区分不同颜色位置）
+      // 选中色块高亮（各自用原色填充，便于区分不同颜色位置；镂空的已完成色号保持镂空）
       for (var i = 0; i < cells.length; i++) {
-        ctx.fillStyle = cells[i].hex;
+        ctx.fillStyle = isHollowHex(cells[i].hex) ? "rgba(255,255,255,0.06)" : cells[i].hex;
         ctx.fillRect(cells[i].col * s, cells[i].row * s, s, s);
       }
       var lum = luminance(cells[0].hex);
@@ -2444,6 +2465,11 @@
   document.getElementById("btnZoomOut").addEventListener("click", function () {
     var w = stage.clientWidth, h = stage.clientHeight;
     zoomAt(w / 2, h / 2, 1 / 1.35);
+  });
+  document.getElementById("btnHollow").addEventListener("click", function () {
+    state.hollowDone = !state.hollowDone;
+    document.getElementById("btnHollow").classList.toggle("on", state.hollowDone);
+    render();
   });
   document.getElementById("btnClear").addEventListener("click", function () {
     state.selectedHex = null;

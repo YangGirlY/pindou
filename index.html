@@ -245,15 +245,6 @@
   .tag-chip-list { display: flex; gap: 6px; flex-wrap: wrap; min-height: 22px; }
   .tag-chip-list:empty::after { content: "暂无标签"; color: var(--muted); font-size: 12px; }
 
-  .folder-move-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
-  .folder-move-list .folder-move-item {
-    appearance: none; border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
-    padding: 9px 12px; border-radius: 9px; font-size: 13px; cursor: pointer; text-align: left;
-  }
-  .folder-move-list .folder-move-item:hover { border-color: var(--accent); }
-  .folder-move-list .folder-move-item.active { border-color: var(--accent); background: rgba(76,154,255,.12); }
-  .folder-move-list:empty::after { content: "暂无文件夹"; color: var(--muted); font-size: 12px; }
-
   @media (max-width: 560px) {
     #menu { width: 210px; }
   }
@@ -325,10 +316,6 @@
       <button class="lib-sort-btn" data-libsort="time" type="button">时间</button>
     </div>
     <div class="lib-filter-row">
-      <span class="lib-filter-label">文件夹</span>
-      <div class="lib-tags" id="libFolders"></div>
-    </div>
-    <div class="lib-filter-row">
       <span class="lib-filter-label">标签</span>
       <div class="lib-tags" id="libTags"></div>
     </div>
@@ -374,30 +361,16 @@
   </div>
 </div>
 
-<div id="folderMoveDialog" class="dialog-overlay hidden">
+<div id="tagNameDialog" class="dialog-overlay hidden">
   <div class="dialog">
-    <div class="dialog-title" id="folderMoveTitle">移动到文件夹</div>
-    <div class="folder-move-list" id="folderMoveList"></div>
+    <div class="dialog-title">导入并打标签</div>
+    <div class="dialog-msg">将文件夹内的所有图纸自动打上同一个标签，便于整体管理。</div>
     <div class="tag-add-row">
-      <input id="folderNewInput" type="text" placeholder="新建文件夹名" />
-      <button class="btn small" id="folderNewBtn" type="button">新建并移动</button>
+      <input id="tagNameInput" type="text" placeholder="标签名" />
     </div>
     <div class="dialog-actions">
-      <button class="btn small" id="folderMoveCancel" type="button">取消</button>
-    </div>
-  </div>
-</div>
-
-<div id="folderNameDialog" class="dialog-overlay hidden">
-  <div class="dialog">
-    <div class="dialog-title">导入到文件夹</div>
-    <div class="dialog-msg">将文件夹内的图纸归入一个新文件夹（便于整体管理）。</div>
-    <div class="tag-add-row">
-      <input id="folderNameInput" type="text" placeholder="文件夹名称" />
-    </div>
-    <div class="dialog-actions">
-      <button class="btn small" id="folderNameCancel" type="button">取消</button>
-      <button class="btn small primary" id="folderNameSave" type="button">导入</button>
+      <button class="btn small" id="tagNameCancel" type="button">取消</button>
+      <button class="btn small primary" id="tagNameSave" type="button">导入</button>
     </div>
   </div>
 </div>
@@ -534,7 +507,6 @@
       cols: data.cols,
       rows: data.rows,
       tags: [],
-      folder: "",
       createdAt: Date.now(),
       updatedAt: Date.now()
     };
@@ -1262,7 +1234,7 @@
     reader.readAsText(file);
   }
 
-  function importLibraryFiles(files, folder) {
+  function importLibraryFiles(files, tag) {
     files = Array.prototype.slice.call(files || []);
     if (files.length === 0) return;
     libList().then(function (works) {
@@ -1294,7 +1266,7 @@
             nextStep();
             return;
           }
-          if (folder) work.folder = folder;
+          if (tag) work.tags = [tag];
           makeThumb(work.svgText).then(function (thumb) {
             if (thumb) work.thumb = thumb;
             var dup = findDupByName(works, work.title);
@@ -1340,22 +1312,22 @@
     });
   }
 
-  // ===================== Folder import =====================
-  function askFolderName(defaultName) {
+  // ===================== Folder import (auto-tag) =====================
+  function askTagName(defaultName) {
     return new Promise(function (resolve) {
-      document.getElementById("folderNameInput").value = defaultName || "";
-      document.getElementById("folderNameDialog").classList.remove("hidden");
-      folderNameResolve = resolve;
+      document.getElementById("tagNameInput").value = defaultName || "";
+      document.getElementById("tagNameDialog").classList.remove("hidden");
+      tagNameResolve = resolve;
       setTimeout(function () {
-        var inp = document.getElementById("folderNameInput");
+        var inp = document.getElementById("tagNameInput");
         inp.focus();
         inp.select();
       }, 0);
     });
   }
-  function closeFolderNameDialog(result) {
-    document.getElementById("folderNameDialog").classList.add("hidden");
-    if (folderNameResolve) { var r = folderNameResolve; folderNameResolve = null; r(result); }
+  function closeTagNameDialog(result) {
+    document.getElementById("tagNameDialog").classList.add("hidden");
+    if (tagNameResolve) { var r = tagNameResolve; tagNameResolve = null; r(result); }
   }
   function importFolderFiles(fileList) {
     var files = Array.prototype.slice.call(fileList || []);
@@ -1363,7 +1335,7 @@
     if (!svgs.length) { toast("文件夹里没有 SVG 文件"); return; }
     var rel = svgs[0].webkitRelativePath || "";
     var folderName = rel.split("/")[0] || "";
-    askFolderName(folderName).then(function (name) {
+    askTagName(folderName).then(function (name) {
       name = (name == null ? "" : String(name)).trim();
       if (!name) { toast("已取消"); return; }
       importLibraryFiles(svgs, name);
@@ -1431,11 +1403,9 @@
   var libActiveTab = "all";
   var libSortKey = "name";
   var libTagFilter = new Set();   // 多选标签筛选（并集）
-  var libFolderFilter = null;     // 文件夹单选筛选（null=全部）
   var batchMode = false;          // 批量模式
   var batchSelected = new Set();  // 批量选中的 work id
-  var folderMoveCtx = null;       // 单图移动的目标 work
-  var folderNameResolve = null;   // 文件夹改名对话框 resolver
+  var tagNameResolve = null;      // 文件夹导入打标签对话框 resolver
 
   function openWork(work) {
     state.workId = work.id;
@@ -1522,10 +1492,6 @@
     tagBtn.className = "btn small";
     tagBtn.textContent = "标签";
     tagBtn.addEventListener("click", function () { openTagDialogSingle(work); });
-    var moveBtn = document.createElement("button");
-    moveBtn.className = "btn small";
-    moveBtn.textContent = "移动";
-    moveBtn.addEventListener("click", function () { openFolderMove(work); });
     var delBtn = document.createElement("button");
     delBtn.className = "btn small danger";
     delBtn.textContent = "删除";
@@ -1534,7 +1500,7 @@
         libDelete(work.id).then(function () { renderLibrary(); });
       }
     });
-    actions.appendChild(openBtn); actions.appendChild(tagBtn); actions.appendChild(moveBtn); actions.appendChild(delBtn);
+    actions.appendChild(openBtn); actions.appendChild(tagBtn); actions.appendChild(delBtn);
 
     card.appendChild(thumb); card.appendChild(info); card.appendChild(actions);
     renderThumb(work, thumb);
@@ -1645,35 +1611,6 @@
       chip.appendChild(x);
     }
     return chip;
-  }
-
-  function renderLibFolders(works) {
-    var set = new Set();
-    works.forEach(function (w) { if (w.folder) set.add(w.folder); });
-    if (libFolderFilter !== null && !set.has(libFolderFilter)) libFolderFilter = null;
-    var folders = Array.from(set).sort(function (a, b) { return a.localeCompare(b, "zh-CN"); });
-    var wrap = document.getElementById("libFolders");
-    wrap.innerHTML = "";
-    if (!folders.length) { wrap.parentNode.style.display = "none"; return; }
-    wrap.parentNode.style.display = "";
-    var allBtn = document.createElement("button");
-    allBtn.className = "lib-tag-btn all" + (libFolderFilter === null ? " active" : "");
-    allBtn.textContent = "全部";
-    allBtn.addEventListener("click", function () {
-      libFolderFilter = null;
-      renderLibrary();
-    });
-    wrap.appendChild(allBtn);
-    folders.forEach(function (f) {
-      var b = document.createElement("button");
-      b.className = "lib-tag-btn" + (libFolderFilter === f ? " active" : "");
-      b.textContent = f;
-      b.addEventListener("click", function () {
-        libFolderFilter = f;
-        renderLibrary();
-      });
-      wrap.appendChild(b);
-    });
   }
 
   function renderLibTags(works) {
@@ -1824,7 +1761,6 @@
     libList().then(function (works) {
       works = sortWorks(works);
       updateLibSortBtns();
-      renderLibFolders(works);
       renderLibTags(works);
       var unfinished = works.filter(function (w) { return (w.completed || []).length < (w.totalColors || 0); });
       var finished = works.filter(function (w) { return (w.completed || []).length >= (w.totalColors || 0); });
@@ -1836,9 +1772,6 @@
         list = list.filter(function (w) {
           return (w.tags || []).some(function (t) { return libTagFilter.has(t); });
         });
-      }
-      if (libFolderFilter !== null) {
-        list = list.filter(function (w) { return w.folder === libFolderFilter; });
       }
       currentLibWorks = list;
       var listEl = document.getElementById("libList");
@@ -1859,46 +1792,6 @@
   }
   function closeLibrary() {
     document.getElementById("library").classList.add("hidden");
-  }
-
-  function openFolderMove(work) {
-    folderMoveCtx = work;
-    document.getElementById("folderMoveTitle").textContent = "移动《" + (work.title || work.fileName || "未命名") + "》到";
-    document.getElementById("folderNewInput").value = "";
-    document.getElementById("folderMoveDialog").classList.remove("hidden");
-    renderFolderMoveList();
-  }
-  function closeFolderMove() {
-    document.getElementById("folderMoveDialog").classList.add("hidden");
-    folderMoveCtx = null;
-  }
-  function renderFolderMoveList() {
-    var list = document.getElementById("folderMoveList");
-    list.innerHTML = "";
-    libList().then(function (works) {
-      var set = new Set();
-      works.forEach(function (w) { if (w.folder) set.add(w.folder); });
-      var folders = Array.from(set).sort(function (a, b) { return a.localeCompare(b, "zh-CN"); });
-      function addItem(label, value, active) {
-        var b = document.createElement("button");
-        b.className = "folder-move-item" + (active ? " active" : "");
-        b.textContent = label;
-        b.type = "button";
-        b.addEventListener("click", function () { moveWorkToFolder(value); });
-        list.appendChild(b);
-      }
-      addItem("未分组", "", !folderMoveCtx || !folderMoveCtx.folder);
-      folders.forEach(function (f) {
-        addItem(f, f, !!folderMoveCtx && folderMoveCtx.folder === f);
-      });
-    });
-  }
-  function moveWorkToFolder(folder) {
-    if (!folderMoveCtx) return;
-    libPatch(folderMoveCtx.id, { folder: folder }).then(function () {
-      closeFolderMove();
-      renderLibrary();
-    }).catch(function (e) { alert("移动失败：" + (e && e.message ? e.message : e)); });
   }
 
   // ===================== Export / Import =====================
@@ -1952,8 +1845,33 @@
     reader.readAsText(file);
   }
 
+  function migrateFoldersToTags() {
+    return getDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction(LIB_STORE, "readwrite");
+        var store = tx.objectStore(LIB_STORE);
+        var req = store.getAll();
+        req.onsuccess = function () {
+          var works = req.result || [];
+          works.forEach(function (w) {
+            if (!("folder" in w)) return;
+            if (w.folder) {
+              var tags = (w.tags || []).slice();
+              if (tags.indexOf(w.folder) === -1) tags.push(w.folder);
+              w.tags = tags;
+            }
+            delete w.folder;
+            store.put(w);
+          });
+          resolve();
+        };
+        req.onerror = function () { resolve(); };
+      });
+    });
+  }
+
   function initLibrary() {
-    getDb().then(function () { return libList(); }).then(function (works) {
+    migrateFoldersToTags().then(function () { return libList(); }).then(function (works) {
       if (works.length > 0) openLibrary();
     }).catch(function (e) { console.error("初始化拼豆库失败", e); });
   }
@@ -2150,35 +2068,18 @@
     if (e.target === this) closeTagDialog();
   });
 
-  // 移动文件夹对话框
-  document.getElementById("folderMoveCancel").addEventListener("click", closeFolderMove);
-  document.getElementById("folderMoveDialog").addEventListener("click", function (e) {
-    if (e.target === this) closeFolderMove();
+  // 导入打标签对话框
+  document.getElementById("tagNameSave").addEventListener("click", function () {
+    closeTagNameDialog(document.getElementById("tagNameInput").value);
   });
-  document.getElementById("folderNewBtn").addEventListener("click", function () {
-    var v = document.getElementById("folderNewInput").value.trim();
-    if (v) moveWorkToFolder(v);
+  document.getElementById("tagNameCancel").addEventListener("click", function () {
+    closeTagNameDialog(null);
   });
-  document.getElementById("folderNewInput").addEventListener("keydown", function (e) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      var v = e.target.value.trim();
-      if (v) moveWorkToFolder(v);
-    }
+  document.getElementById("tagNameInput").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); closeTagNameDialog(e.target.value); }
   });
-
-  // 文件夹改名对话框
-  document.getElementById("folderNameSave").addEventListener("click", function () {
-    closeFolderNameDialog(document.getElementById("folderNameInput").value);
-  });
-  document.getElementById("folderNameCancel").addEventListener("click", function () {
-    closeFolderNameDialog(null);
-  });
-  document.getElementById("folderNameInput").addEventListener("keydown", function (e) {
-    if (e.key === "Enter") { e.preventDefault(); closeFolderNameDialog(e.target.value); }
-  });
-  document.getElementById("folderNameDialog").addEventListener("click", function (e) {
-    if (e.target === this) closeFolderNameDialog(null);
+  document.getElementById("tagNameDialog").addEventListener("click", function (e) {
+    if (e.target === this) closeTagNameDialog(null);
   });
 
   window.addEventListener("resize", function () {

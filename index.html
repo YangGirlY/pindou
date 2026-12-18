@@ -348,8 +348,8 @@
     </div>
     <div class="lib-sort">
       <span class="lib-sort-label">排序</span>
-      <button class="lib-sort-btn active" data-libsort="name" type="button">名称</button>
-      <button class="lib-sort-btn" data-libsort="time" type="button">时间</button>
+      <button class="lib-sort-btn" data-libsort="name" type="button">名称</button>
+      <button class="lib-sort-btn active" data-libsort="time" type="button">时间</button>
       <input class="lib-search" id="libSearch" type="text" placeholder="搜索名称…" />
     </div>
     <div class="lib-filter-row">
@@ -1763,7 +1763,7 @@
 
   // ===================== Library =====================
   var libActiveTab = "all";
-  var libSortKey = "name";
+  var libSortKey = "time";
   var libSearch = "";             // 名称模糊搜索关键字
   var UNTAGGED = "__untagged__";   // 特殊筛选值：未打标签
   var libTagFilter = new Set([UNTAGGED]);   // 多选标签筛选（并集），默认选中「未打标签」

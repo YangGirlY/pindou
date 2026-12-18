@@ -1402,7 +1402,8 @@
   // ===================== Library =====================
   var libActiveTab = "all";
   var libSortKey = "name";
-  var libTagFilter = new Set();   // 多选标签筛选（并集）
+  var UNTAGGED = "__untagged__";   // 特殊筛选值：未打标签
+  var libTagFilter = new Set([UNTAGGED]);   // 多选标签筛选（并集），默认选中「未打标签」
   var batchMode = false;          // 批量模式
   var batchSelected = new Set();  // 批量选中的 work id
   var tagNameResolve = null;      // 文件夹导入打标签对话框 resolver
@@ -1615,27 +1616,44 @@
 
   function renderLibTags(works) {
     var all = new Set();
-    works.forEach(function (w) { (w.tags || []).forEach(function (t) { all.add(t); }); });
+    var counts = {};
+    var untaggedCount = 0;
+    works.forEach(function (w) {
+      var ts = w.tags || [];
+      if (!ts.length) untaggedCount++;
+      ts.forEach(function (t) {
+        all.add(t);
+        counts[t] = (counts[t] || 0) + 1;
+      });
+    });
     var tags = Array.from(all).sort(function (a, b) { return a.localeCompare(b, "zh-CN"); });
     var wrap = document.getElementById("libTags");
     wrap.innerHTML = "";
-    if (!tags.length) { wrap.parentNode.style.display = "none"; return; }
     wrap.parentNode.style.display = "";
     var allBtn = document.createElement("button");
     allBtn.className = "lib-tag-btn all" + (libTagFilter.size === 0 ? " active" : "");
-    allBtn.textContent = "全部";
+    allBtn.textContent = "全部 " + works.length;
     allBtn.addEventListener("click", function () {
       libTagFilter.clear();
       renderLibrary();
     });
     wrap.appendChild(allBtn);
+    var untaggedBtn = document.createElement("button");
+    untaggedBtn.className = "lib-tag-btn" + (libTagFilter.has(UNTAGGED) ? " active" : "");
+    untaggedBtn.textContent = "未打标签 " + untaggedCount;
+    untaggedBtn.addEventListener("click", function () {
+      if (libTagFilter.has(UNTAGGED)) libTagFilter.clear();
+      else { libTagFilter.clear(); libTagFilter.add(UNTAGGED); }
+      renderLibrary();
+    });
+    wrap.appendChild(untaggedBtn);
     tags.forEach(function (t) {
       var b = document.createElement("button");
       b.className = "lib-tag-btn" + (libTagFilter.has(t) ? " active" : "");
-      b.textContent = t;
+      b.textContent = t + " " + counts[t];
       b.addEventListener("click", function () {
         if (libTagFilter.has(t)) libTagFilter.delete(t);
-        else libTagFilter.add(t);
+        else { libTagFilter.delete(UNTAGGED); libTagFilter.add(t); }
         renderLibrary();
       });
       wrap.appendChild(b);
@@ -1769,7 +1787,9 @@
       document.getElementById("libFinishedCount").textContent = finished.length;
       var list = libActiveTab === "finished" ? finished : (libActiveTab === "unfinished" ? unfinished : works);
       if (libTagFilter.size) {
+        var untagged = libTagFilter.has(UNTAGGED);
         list = list.filter(function (w) {
+          if (untagged && !(w.tags || []).length) return true;
           return (w.tags || []).some(function (t) { return libTagFilter.has(t); });
         });
       }

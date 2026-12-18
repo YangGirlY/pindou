@@ -594,6 +594,7 @@
     originX: 0, originY: 0, imgW: 0, imgH: 0,
     codeMap: null,
     marked: false,
+    refs: null,
     svgText: null, fileName: null,
     completed: new Set(),
     workId: null, createdAt: null,
@@ -665,6 +666,43 @@
   function fmt(n) { return n.toLocaleString("zh-CN"); }
 
   // ===================== Parsing =====================
+  function parseLineSegments(d) {
+    var segs = [];
+    var tok = d.match(/[MLHVZmlhvz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
+    var cur = { x: 0, y: 0 }, start = { x: 0, y: 0 };
+    var i = 0;
+    while (i < tok.length) {
+      var t = tok[i];
+      if (!/^[MLHVZmlhvz]$/.test(t)) { i++; continue; }
+      var cmd = t; i++;
+      var x1 = cur.x, y1 = cur.y;
+      if (cmd === 'M' || cmd === 'm') {
+        var mx = parseFloat(tok[i]), my = parseFloat(tok[i + 1]); i += 2;
+        if (cmd === 'm') { mx += cur.x; my += cur.y; }
+        cur = { x: mx, y: my }; start = { x: mx, y: my };
+      } else if (cmd === 'L' || cmd === 'l') {
+        var lx = parseFloat(tok[i]), ly = parseFloat(tok[i + 1]); i += 2;
+        if (cmd === 'l') { lx += cur.x; ly += cur.y; }
+        segs.push({ x1: x1, y1: y1, x2: lx, y2: ly });
+        cur = { x: lx, y: ly };
+      } else if (cmd === 'H' || cmd === 'h') {
+        var hx = parseFloat(tok[i]); i += 1;
+        if (cmd === 'h') hx += cur.x;
+        segs.push({ x1: x1, y1: y1, x2: hx, y2: cur.y });
+        cur = { x: hx, y: cur.y };
+      } else if (cmd === 'V' || cmd === 'v') {
+        var vy = parseFloat(tok[i]); i += 1;
+        if (cmd === 'v') vy += cur.y;
+        segs.push({ x1: x1, y1: y1, x2: cur.x, y2: vy });
+        cur = { x: cur.x, y: vy };
+      } else if (cmd === 'Z' || cmd === 'z') {
+        segs.push({ x1: cur.x, y1: cur.y, x2: start.x, y2: start.y });
+        cur = { x: start.x, y: start.y };
+      }
+    }
+    return segs;
+  }
+
   function parseSvg(text) {
     if (!text || text.trim().length === 0) throw new Error("文件内容为空");
     var doc;
@@ -808,12 +846,41 @@
     }
     var marked = codeTextCount >= cellList.length * 0.4;
 
+    // 参考线（网格）：普通细线 / 每5格虚线 / 每10格实线（含外框）
+    var refs = {
+      thin: { cols: new Set(), rows: new Set(), color: "#72717A", width: 0.65 },
+      dash: { cols: new Set(), rows: new Set(), color: "#A73183", width: 1.8 },
+      solid: { cols: new Set(), rows: new Set(), color: "#2458A7", width: 2.7 },
+      border: { cols: new Set(), rows: new Set(), color: "#302734", width: 2.5 }
+    };
+    var gridPaths = doc.querySelectorAll("path[fill='none'][stroke]");
+    for (var gp = 0; gp < gridPaths.length; gp++) {
+      var gpEl = gridPaths[gp];
+      var stroke = gpEl.getAttribute("stroke");
+      var sw = parseFloat(gpEl.getAttribute("stroke-width"));
+      var dashArr = gpEl.getAttribute("stroke-dasharray");
+      var dAttr = gpEl.getAttribute("d");
+      if (!stroke || !dAttr || isNaN(sw)) continue;
+      var gsegs = parseLineSegments(dAttr);
+      for (var gs = 0; gs < gsegs.length; gs++) {
+        var sg = gsegs[gs];
+        var vert = Math.abs(sg.x1 - sg.x2) < 0.5;
+        var idx = Math.round((vert ? sg.x1 - colVals[0] : sg.y1 - rowVals[0]) / cellSize);
+        var limit = vert ? cols : rows;
+        if (idx < 0 || idx > limit) continue;
+        var kind = dashArr ? "dash" : (sw >= 2 ? ((idx === 0 || idx === limit) ? "border" : "solid") : "thin");
+        if (vert) refs[kind].cols.add(idx); else refs[kind].rows.add(idx);
+        refs[kind].color = stroke;
+        refs[kind].width = sw;
+      }
+    }
+
     return {
       title: title, cols: cols, rows: rows, grid: grid, colorList: colorList,
       cellSize: cellSize, originX: colVals[0], originY: rowVals[0],
       width: parseFloat(svgEl.getAttribute("width")) || 0,
       height: parseFloat(svgEl.getAttribute("height")) || 0,
-      marked: marked
+      marked: marked, refs: refs
     };
   }
 
@@ -851,23 +918,36 @@
         ctx.fillRect(c * s, r * s, s, s);
       }
     }
-    // 网格线（内部边界）
-    ctx.strokeStyle = "rgba(131,134,145,0.7)";
-    ctx.lineWidth = 1 / state.scale;
-    ctx.beginPath();
-    for (var gc = v.c0; gc <= v.c1 + 1; gc++) {
-      if (gc < 1 || gc > state.cols - 1) continue;
-      var gx = gc * s;
-      ctx.moveTo(gx, v.r0 * s);
-      ctx.lineTo(gx, (v.r1 + 1) * s);
+    drawRefLines(s, v);
+  }
+
+  function drawRefLines(s, v) {
+    var refs = state.refs;
+    if (!refs) return;
+    function strokeBucket(bucket, dashArr, minPx) {
+      ctx.setLineDash(dashArr || []);
+      ctx.strokeStyle = bucket.color || "#8a8a92";
+      ctx.lineWidth = Math.max(bucket.width || 1, (minPx || 1) / state.scale);
+      ctx.beginPath();
+      bucket.cols.forEach(function (c) {
+        if (c < v.c0 || c > v.c1 + 1) return;
+        var x = c * s;
+        ctx.moveTo(x, v.r0 * s);
+        ctx.lineTo(x, (v.r1 + 1) * s);
+      });
+      bucket.rows.forEach(function (rr) {
+        if (rr < v.r0 || rr > v.r1 + 1) return;
+        var y = rr * s;
+        ctx.moveTo(v.c0 * s, y);
+        ctx.lineTo((v.c1 + 1) * s, y);
+      });
+      ctx.stroke();
     }
-    for (var gr = v.r0; gr <= v.r1 + 1; gr++) {
-      if (gr < 1 || gr > state.rows - 1) continue;
-      var gy = gr * s;
-      ctx.moveTo(v.c0 * s, gy);
-      ctx.lineTo((v.c1 + 1) * s, gy);
-    }
-    ctx.stroke();
+    strokeBucket(refs.thin, null, 0.8);
+    strokeBucket(refs.dash, [7, 4], 1.2);
+    strokeBucket(refs.solid, null, 2);
+    strokeBucket(refs.border, null, 1.5);
+    ctx.setLineDash([]);
   }
 
   function drawCellLabels(selSet) {
@@ -1396,6 +1476,7 @@
     state.grid = data.grid; state.colorList = data.colorList;
     state.codeMap = new Map(data.colorList.map(function (it) { return [it.hex, it.code]; }));
     state.marked = data.marked;
+    state.refs = data.refs;
     state.svgText = text;
     state.fileName = fileName || "";
     state.selectedHex = null;

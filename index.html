@@ -602,8 +602,6 @@
   var canvas = document.getElementById("canvas");
   var ctx = canvas.getContext("2d");
   var stage = document.getElementById("stage");
-  var baseCanvas = null;   // 原图 SVG 渲染结果（SVG 坐标系）
-  var labelCanvas = null;  // 色号标注层（棋盘坐标系，原点 0,0）
   var flashHexes = null, flashStart = 0, flashRaf = null;  // 完成时短暂闪烁
 
   // 合并颜色（把多个色号合并成一个可同时高亮的组）
@@ -832,24 +830,61 @@
     state.colorCells = map;
   }
 
-  // ===================== Base image + label overlay =====================
-  function loadBaseImage(svgText, cb) {
-    var blob = new Blob([svgText], { type: "image/svg+xml" });
-    var url = URL.createObjectURL(blob);
-    var img = new Image();
-    img.onload = function () {
-      URL.revokeObjectURL(url);
-      baseCanvas = document.createElement("canvas");
-      baseCanvas.width = state.imgW || img.naturalWidth;
-      baseCanvas.height = state.imgH || img.naturalHeight;
-      baseCanvas.getContext("2d").drawImage(img, 0, 0, baseCanvas.width, baseCanvas.height);
-      if (cb) cb();
-    };
-    img.onerror = function () {
-      URL.revokeObjectURL(url);
-      alert("底图渲染失败，请确认文件为有效 SVG");
-    };
-    img.src = url;
+  // ===================== Board drawing（直接由棋盘数据绘制，规避超大位图） =====================
+  function visibleRange(s) {
+    var w = stage.clientWidth, h = stage.clientHeight;
+    var c0 = Math.max(0, Math.floor(-state.tx / state.scale / s));
+    var c1 = Math.min(state.cols - 1, Math.ceil((w - state.tx) / state.scale / s));
+    var r0 = Math.max(0, Math.floor(-state.ty / state.scale / s));
+    var r1 = Math.min(state.rows - 1, Math.ceil((h - state.ty) / state.scale / s));
+    return { c0: c0, c1: c1, r0: r0, r1: r1 };
+  }
+
+  function drawBoard(s, W, H) {
+    var v = visibleRange(s);
+    for (var r = v.r0; r <= v.r1; r++) {
+      var row = state.grid[r];
+      for (var c = v.c0; c <= v.c1; c++) {
+        var hex = row[c];
+        if (!hex) continue;
+        ctx.fillStyle = hex;
+        ctx.fillRect(c * s, r * s, s, s);
+      }
+    }
+    // 网格线（内部边界）
+    ctx.strokeStyle = "rgba(131,134,145,0.7)";
+    ctx.lineWidth = 1 / state.scale;
+    ctx.beginPath();
+    for (var gc = v.c0; gc <= v.c1 + 1; gc++) {
+      if (gc < 1 || gc > state.cols - 1) continue;
+      var gx = gc * s;
+      ctx.moveTo(gx, v.r0 * s);
+      ctx.lineTo(gx, (v.r1 + 1) * s);
+    }
+    for (var gr = v.r0; gr <= v.r1 + 1; gr++) {
+      if (gr < 1 || gr > state.rows - 1) continue;
+      var gy = gr * s;
+      ctx.moveTo(v.c0 * s, gy);
+      ctx.lineTo((v.c1 + 1) * s, gy);
+    }
+    ctx.stroke();
+  }
+
+  function drawCellLabels(selSet) {
+    var s = state.cellSize;
+    if (s * state.scale < 12) return;  // 色号过小不可读时跳过，同时避免大图逐格绘制卡顿
+    var v = visibleRange(s);
+    for (var r = v.r0; r <= v.r1; r++) {
+      var row = state.grid[r];
+      for (var c = v.c0; c <= v.c1; c++) {
+        var hex = row[c];
+        if (!hex) continue;
+        var selected = selSet && selSet.has(hex);
+        ctx.globalAlpha = selected ? 1 : (selSet ? 0.3 : 1);
+        drawLabel(ctx, c * s + s / 2, r * s + s / 2, state.codeMap.get(hex) || hex, hex);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawLabel(g, x, y, code, hex) {
@@ -863,21 +898,6 @@
     g.strokeText(code, x, y);
     g.fillStyle = lum > 0.55 ? "#111" : "#fff";
     g.fillText(code, x, y);
-  }
-
-  function buildLabelCanvas() {
-    var s = state.cellSize;
-    var W = state.cols * s, H = state.rows * s;
-    labelCanvas = document.createElement("canvas");
-    labelCanvas.width = W; labelCanvas.height = H;
-    var g = labelCanvas.getContext("2d");
-    for (var r = 0; r < state.rows; r++) {
-      for (var c = 0; c < state.cols; c++) {
-        var hex = state.grid[r][c];
-        if (!hex) continue;
-        drawLabel(g, c * s + s / 2, r * s + s / 2, state.codeMap.get(hex) || hex, hex);
-      }
-    }
   }
 
   // ===================== Viewport rendering =====================
@@ -899,7 +919,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    if (!baseCanvas) return;
+    if (!state.grid) return;
 
     ctx.translate(state.tx, state.ty);
     ctx.scale(state.scale, state.scale);
@@ -908,8 +928,8 @@
     var s = state.cellSize;
     var W = state.cols * s, H = state.rows * s;
 
-    // 底图：原样 SVG（含标题、图例、行列标注、网格线）
-    ctx.drawImage(baseCanvas, -state.originX, -state.originY);
+    // 底图：直接由棋盘数据绘制色块 + 网格线
+    drawBoard(s, W, H);
 
     var selHexes = null;
     if (mergeMode && mergeSel.size) {
@@ -922,7 +942,7 @@
     }
 
     if (!selHexes || !selHexes.length) {
-      if (!state.marked) ctx.drawImage(labelCanvas, 0, 0);
+      drawCellLabels(null);
     } else {
       // 收集所有选中格子（各自归属的 hex 决定填充色与色号）
       var cells = [];
@@ -951,16 +971,8 @@
         ctx.strokeRect(cells[i2].col * s + lw / 2, cells[i2].row * s + lw / 2, s - lw, s - lw);
       }
 
-      // 其余格子色号淡化，选中格子色号清晰（标记版已内置色号，无需再叠）
-      if (!state.marked) {
-        ctx.globalAlpha = 0.3;
-        ctx.drawImage(labelCanvas, 0, 0);
-        ctx.globalAlpha = 1;
-      }
-      for (var i3 = 0; i3 < cells.length; i3++) {
-        var c3 = cells[i3];
-        drawLabel(ctx, c3.col * s + s / 2, c3.row * s + s / 2, state.codeMap.get(c3.hex) || c3.hex, c3.hex);
-      }
+      // 其余格子色号淡化，选中格子色号清晰
+      drawCellLabels(new Set(selHexes));
     }
 
     // 完成时短暂闪烁（暖色光，随时间淡出）
@@ -1003,7 +1015,7 @@
   }
 
   function fitToScreen() {
-    if (!baseCanvas) return;
+    if (!state.grid) return;
     var w = stage.clientWidth, h = stage.clientHeight;
     // 只按「拼豆格子区」适配，忽略 SVG 里的标题/图例等装饰性头部
     var W = state.cols * state.cellSize;
@@ -1390,12 +1402,11 @@
     groups = []; groupSeq = 1; mergeMode = false; mergeSel.clear(); selectedGroupId = null;
     setMergeBar();
     buildColorCells();
-    if (!state.marked) buildLabelCanvas();
     renderMenu();
     updateHeader();
     document.getElementById("empty").style.display = "none";
     menuEl.classList.remove("collapsed");
-    loadBaseImage(text, fitToScreen);
+    fitToScreen();
   }
 
   function uploadSvgFile(file) {
@@ -2458,7 +2469,7 @@
   });
 
   window.addEventListener("resize", function () {
-    if (baseCanvas) render();
+    if (state.grid) render();
   });
 
   // ===================== Init =====================

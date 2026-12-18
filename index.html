@@ -557,6 +557,14 @@
     }
     return null;
   }
+  function findDupByIdOrName(works, w) {
+    if (w.id) {
+      for (var i = 0; i < works.length; i++) {
+        if (works[i].id === w.id) return works[i];
+      }
+    }
+    return findDupByName(works, (w.title || w.fileName || ""));
+  }
 
   var dedupResolve = null;
   function askDedup(name) {
@@ -2142,32 +2150,59 @@
         alert("导入失败：" + (e && e.message ? e.message : e));
         return;
       }
-      var works = data.works.filter(function (w) { return w && w.svgText; });
-      if (works.length === 0) { alert("文件中没有有效的作品"); return; }
+      var incoming = data.works.filter(function (w) { return w && w.svgText; });
+      if (incoming.length === 0) { alert("文件中没有有效的作品"); return; }
 
-      // 分批顺序写入，避免一次性并发全部事务导致内存峰值 / iPad 卡死
-      var BATCH = 5, idx = 0, total = works.length;
-      toast("开始导入 " + total + " 个作品…");
-      function runBatch() {
-        var chunk = works.slice(idx, idx + BATCH);
-        idx += BATCH;
-        Promise.all(chunk.map(function (w) {
-          if (!w.id) w.id = genId();
-          delete w.thumb;   // 缩略图导入后懒生成，不写入旧备份里的 base64
-          var p = libPut(w);
-          w.svgText = null;   // 写入后释放引用，降低内存占用
-          return p;
-        })).then(function () {
-          if (idx < total) {
-            toast("导入中 " + idx + "/" + total);
-            setTimeout(runBatch, 0);
-          } else {
-            toast("已导入 " + total + " 个作品");
+      libList().then(function (existing) {
+        var total = incoming.length;
+        var idx = 0, added = 0, replaced = 0, skipped = 0;
+        toast("开始导入 " + total + " 个作品…");
+
+        function next() {
+          if (idx >= total) {
+            var parts = [];
+            if (added) parts.push("新增 " + added + " 个");
+            if (replaced) parts.push("替换 " + replaced + " 个");
+            if (skipped) parts.push("跳过 " + skipped + " 个");
+            toast("导入完成" + (parts.length ? "：" + parts.join("，") : ""));
             renderLibrary();
+            return;
           }
-        }).catch(function (e) { alert("导入失败：" + (e && e.message ? e.message : e)); });
-      }
-      runBatch();
+          var w = incoming[idx];
+          idx++;
+          var name = (w.title || w.fileName || "").trim();
+          var dup = findDupByIdOrName(existing, w);
+
+          function commit(mode) {
+            if (!w.id) w.id = genId();
+            if (mode === "replace") {
+              if (dup) { w.id = dup.id; w.createdAt = dup.createdAt || w.createdAt; }
+              replaced++;
+            } else {
+              if (dup) w.id = genId();   // 新增：换新 id，避免覆盖已有作品
+              added++;
+            }
+            delete w.thumb;   // 缩略图导入后懒生成，不写入旧备份里的 base64
+            var p = libPut(w);
+            w.svgText = null;   // 写入后释放引用，降低内存占用
+            p.then(function () {
+              toast("导入中 " + idx + "/" + total);
+              next();
+            }).catch(function (e) { alert("导入失败：" + (e && e.message ? e.message : e)); });
+          }
+
+          if (dup) {
+            askDedup(name).then(function (choice) {
+              if (choice === "add") commit("add");
+              else if (choice === "replace") commit("replace");
+              else { skipped++; toast("导入中 " + idx + "/" + total); next(); }
+            });
+          } else {
+            commit("add");
+          }
+        }
+        next();
+      }).catch(function (e) { alert("导入失败：" + (e && e.message ? e.message : e)); });
     };
     reader.readAsText(file);
   }

@@ -73,6 +73,12 @@
   .modal-body svg { display: block; cursor: grab; box-shadow: 0 2px 12px rgba(0,0,0,.12); background: #fff; }
   .zoom-btn { padding: 5px 12px; font-size: 15px; line-height: 1; }
   .zoom-label { min-width: 48px; text-align: center; font-size: 13px; color: var(--muted); }
+  #toast {
+    position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
+    background: rgba(0,0,0,.85); color: #fff; padding: 10px 18px; border-radius: 8px;
+    font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 200;
+  }
+  #toast.show { opacity: 1; }
   .stats { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
   .palette { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .sw {
@@ -146,6 +152,7 @@
     </div>
     <div class="row" style="margin-top:16px">
       <button id="dlBtn">下载 SVG 图纸</button>
+      <button class="secondary" id="libBtn">放入拼豆库</button>
       <button class="secondary" id="undoBtn" disabled>撤销合并</button>
       <button class="secondary" id="backBtn">换一张图片</button>
     </div>
@@ -167,6 +174,8 @@
     <div class="modal-body" id="modalBody"></div>
   </div>
 </div>
+
+<div id="toast"></div>
 
 <script>
 "use strict";
@@ -250,6 +259,7 @@ var zoomLabel = document.getElementById("zoomLabel");
 var pvSvg = null, pvW = 0, pvH = 0, pvScale = 1;
 var pvDragging = false, pvLastX = 0, pvLastY = 0;
 var nameInput = document.getElementById("nameInput");
+var libBtn = document.getElementById("libBtn");
 
 dropZone.addEventListener("click", function () { fileInput.click(); });
 fileInput.addEventListener("change", function () {
@@ -279,6 +289,7 @@ rowsInput.addEventListener("input", function () {
   colsInput.value = Math.max(1, Math.min(2000, Math.round(r * imgRatio)));
 });
 dlBtn.addEventListener("click", download);
+libBtn.addEventListener("click", saveToLibrary);
 undoBtn.addEventListener("click", undo);
 backBtn.addEventListener("click", function () {
   img = null; imgName = ""; result = null;
@@ -614,6 +625,12 @@ function buildRuler(cols, rows, x0, y0, cell) {
   return out;
 }
 
+function currentName() {
+  var n = (nameInput.value && nameInput.value.trim()) || imgName;
+  n = n.replace(/[\\/:*?"<>|]/g, "-").trim() || imgName;
+  return n;
+}
+
 function buildSvg() {
   var cols = result.cols, rows = result.rows;
   var cell = 32;
@@ -641,10 +658,11 @@ function buildSvg() {
   var H = legendY + 40 + legendRows * 58 + 20;
 
   var out = [];
-  var title = imgName + " · " + cols + "×" + rows + " 格拼豆图纸";
+  var dispName = currentName();
+  var title = dispName + " · " + cols + "×" + rows + " 格拼豆图纸";
   out.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif">');
   out.push('<title>' + esc(title) + '</title>');
-  out.push('<text x="' + x0 + '" y="62" font-size="30" fill="#302734" font-weight="700">' + esc(imgName) + '</text>');
+  out.push('<text x="' + x0 + '" y="62" font-size="30" fill="#302734" font-weight="700">' + esc(dispName) + '</text>');
   out.push('<text x="' + x0 + '" y="98" font-size="18" fill="#302734">MARD 221  /  ' + cols + ' 列 × ' + rows + ' 行  /  ' + used.length + ' 色  /  ' + totalBeads + ' 颗</text>');
 
   if (gridLines) {
@@ -757,13 +775,98 @@ function download() {
   var url = URL.createObjectURL(blob);
   var a = document.createElement("a");
   a.href = url;
-  var base = (nameInput.value && nameInput.value.trim()) || imgName;
-  base = base.replace(/[\\/:*?"<>|]/g, "-").trim() || imgName;
+  var base = currentName();
   a.download = base + "_" + result.cols + "x" + result.rows + ".svg";
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+var toastTimer = null;
+function toast(msg) {
+  var el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2200);
+}
+
+var LIB_DB = "bead_library";
+var LIB_STORE = "works";
+var LIB_SVG_STORE = "svg_texts";
+var LIB_VERSION = 2;
+
+function genId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function openDb() {
+  return new Promise(function (resolve, reject) {
+    var req = indexedDB.open(LIB_DB, LIB_VERSION);
+    req.onupgradeneeded = function (e) {
+      var db = e.target.result;
+      if (!db.objectStoreNames.contains(LIB_STORE)) db.createObjectStore(LIB_STORE, { keyPath: "id" });
+      if (!db.objectStoreNames.contains(LIB_SVG_STORE)) db.createObjectStore(LIB_SVG_STORE, { keyPath: "id" });
+    };
+    req.onsuccess = function (e) { resolve(e.target.result); };
+    req.onerror = function (e) { reject(e.target.error); };
+  });
+}
+var _dbPromise = null;
+function getDb() {
+  if (!_dbPromise) _dbPromise = openDb();
+  return _dbPromise;
+}
+
+function putWork(work) {
+  var svgText = work.svgText;
+  return getDb().then(function (db) {
+    return new Promise(function (resolve, reject) {
+      var meta = {};
+      for (var k in work) if (k !== "svgText") meta[k] = work[k];
+      var tx = db.transaction([LIB_STORE, LIB_SVG_STORE], "readwrite");
+      tx.objectStore(LIB_STORE).put(meta);
+      if (svgText != null) tx.objectStore(LIB_SVG_STORE).put({ id: meta.id, text: svgText });
+      tx.oncomplete = function () { resolve(work); };
+      tx.onerror = function () { reject(tx.error); };
+      tx.onabort = function () { reject(tx.error); };
+    });
+  });
+}
+
+function saveToLibrary() {
+  if (!result) return;
+  var name = currentName();
+  var colorSet = {};
+  for (var y = 0; y < result.rows; y++) {
+    for (var x = 0; x < result.cols; x++) {
+      var v = result.grid[y][x];
+      if (v < 0) continue;
+      colorSet[PAL[v].code] = true;
+    }
+  }
+  var work = {
+    id: genId(),
+    fileName: name,
+    title: name,
+    svgText: buildSvg(),
+    completed: [],
+    totalColors: Object.keys(colorSet).length,
+    cols: result.cols,
+    rows: result.rows,
+    tags: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  };
+  libBtn.disabled = true;
+  putWork(work).then(function () {
+    toast("已放入拼豆库：" + name);
+    libBtn.disabled = false;
+  }).catch(function (e) {
+    alert("写入拼豆库失败：" + (e && e.message ? e.message : e));
+    libBtn.disabled = false;
+  });
 }
 </script>
 </body>

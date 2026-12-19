@@ -136,6 +136,13 @@
   .group-label { flex: 1; }
   #menu .menu-actions { display: inline-flex; gap: 12px; }
   #menu .menu-title .clear.on { color: var(--text); font-weight: 700; }
+  #menu .hollow-switch { display: inline-flex; align-items: center; gap: 5px; }
+  #menu .hollow-label { color: var(--muted); font-size: 12px; font-weight: 400; }
+  #menu .hollow-opt {
+    color: var(--accent); cursor: pointer; font-weight: 500; font-size: 12px;
+    padding: 1px 7px; border: 1px solid var(--line); border-radius: 7px; line-height: 1.5;
+  }
+  #menu .hollow-opt.on { color: var(--text); font-weight: 700; border-color: var(--accent); background: rgba(76,154,255,.15); }
   #menu .merge-bar { display: flex; align-items: center; gap: 8px; }
   #menu .merge-count { font-size: 12px; color: var(--muted); flex: 1; }
   .item.picking { border-color: var(--accent); background: rgba(76,154,255,.12); }
@@ -397,8 +404,11 @@
           <span>色号菜单</span>
           <span class="menu-actions">
             <span class="clear" id="btnMerge">合并</span>
-            <span class="clear" id="btnClear">清除选中</span>
-            <span class="clear" id="btnHollow" title="镂空已完成：开启后已完成的色号只显示编号，不填充颜色">镂空已完成</span>
+            <span class="hollow-switch">
+              <span class="hollow-label">镂空</span>
+              <span class="hollow-opt" id="btnHollowDone" title="镂空已完成：已完成的色号只显示编号、不填充颜色，体验一点点消掉的快感">已</span>
+              <span class="hollow-opt" id="btnHollowTodo" title="镂空未完成：未完成的色号只显示编号、不填充颜色，随着拼豆一点点呈现作品">未</span>
+            </span>
           </span>
         </div>
         <input id="search" type="text" placeholder="搜索色号 / 颜色…" />
@@ -706,7 +716,7 @@
     refs: null,
     svgText: null, fileName: null,
     completed: new Set(),
-    hollowDone: false,   // 镂空模式：已完成的色号只显示编号、不填充颜色
+    hollowMode: "none",  // 镂空模式：none / done(镂空已完成) / todo(镂空未完成)
     workId: null, createdAt: null,
   };
 
@@ -1044,18 +1054,20 @@
   }
 
   function isHollowHex(hex) {
-    return state.hollowDone && state.completed.has(hex);
+    var mode = state.hollowMode;
+    if (mode === "done") return state.completed.has(hex);
+    if (mode === "todo") return !state.completed.has(hex);
+    return false;
   }
 
   function drawBoard(s, W, H) {
     var v = visibleRange(s);
-    var hollow = state.hollowDone;
     for (var r = v.r0; r <= v.r1; r++) {
       var row = state.grid[r];
       for (var c = v.c0; c <= v.c1; c++) {
         var hex = row[c];
         if (!hex) continue;
-        if (hollow && state.completed.has(hex)) {
+        if (isHollowHex(hex)) {
           ctx.fillStyle = "rgba(255,255,255,0.06)";  // 镂空：浅底不填色
         } else {
           ctx.fillStyle = hex;
@@ -1193,9 +1205,9 @@
       ctx.fillStyle = "rgba(18,20,24,0.6)";
       ctx.fillRect(0, 0, W, H);
 
-      // 选中色块高亮（各自用原色填充，便于区分不同颜色位置；镂空的已完成色号保持镂空）
+      // 选中色块高亮：始终用原色填充，便于看清该色号的位置与颜色（镂空模式下也不例外）
       for (var i = 0; i < cells.length; i++) {
-        ctx.fillStyle = isHollowHex(cells[i].hex) ? "rgba(255,255,255,0.06)" : cells[i].hex;
+        ctx.fillStyle = cells[i].hex;
         ctx.fillRect(cells[i].col * s, cells[i].row * s, s, s);
       }
       var lum = luminance(cells[0].hex);
@@ -1372,6 +1384,7 @@
 
   function renderMenu() {
     var q = searchInput.value.trim().toLowerCase();
+    var qHex = q.charAt(0) === "#" ? q.slice(1) : "";
     var list = state.colorList.slice();
     if (state.sortKey === "code") {
       list.sort(function (a, b) {
@@ -1384,8 +1397,11 @@
     var pending = [], done = [];
     for (var i = 0; i < list.length; i++) {
       var it = list[i];
-      var hay = (it.code + " " + it.hex).toLowerCase();
-      if (q && hay.indexOf(q) === -1) continue;
+      if (q) {
+        var codeMatch = it.code.toLowerCase().indexOf(q) !== -1;
+        var hexMatch = qHex ? it.hex.replace("#", "").toLowerCase().indexOf(qHex) !== -1 : false;
+        if (!codeMatch && !hexMatch) continue;
+      }
       if (state.completed.has(it.hex)) done.push(it);
       else pending.push(it);
     }
@@ -2911,16 +2927,14 @@
     var w = stage.clientWidth, h = stage.clientHeight;
     zoomAt(w / 2, h / 2, 1 / 1.35);
   });
-  document.getElementById("btnHollow").addEventListener("click", function () {
-    state.hollowDone = !state.hollowDone;
-    document.getElementById("btnHollow").classList.toggle("on", state.hollowDone);
+  function setHollowMode(mode) {
+    state.hollowMode = (state.hollowMode === mode) ? "none" : mode;
+    document.getElementById("btnHollowDone").classList.toggle("on", state.hollowMode === "done");
+    document.getElementById("btnHollowTodo").classList.toggle("on", state.hollowMode === "todo");
     render();
-  });
-  document.getElementById("btnClear").addEventListener("click", function () {
-    state.selectedHex = null;
-    selectedGroupId = null;
-    renderMenu(); render();
-  });
+  }
+  document.getElementById("btnHollowDone").addEventListener("click", function () { setHollowMode("done"); });
+  document.getElementById("btnHollowTodo").addEventListener("click", function () { setHollowMode("todo"); });
   document.getElementById("btnMerge").addEventListener("click", toggleMergeMode);
   document.getElementById("mergeCancel").addEventListener("click", toggleMergeMode);
   document.getElementById("mergeConfirm").addEventListener("click", confirmMerge);

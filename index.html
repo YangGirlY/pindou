@@ -264,7 +264,31 @@
   .wh-next { font-size: 12px; color: var(--muted); }
   .wh-fun { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
 
-  .wh-tips { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; opacity: .85; }
+  .wh-card-side, .wh-milestone { position: relative; }
+  .wh-info-btn {
+    position: absolute; top: 8px; right: 8px; width: 22px; height: 22px;
+    border-radius: 50%; border: 1px solid var(--line); background: var(--panel);
+    color: var(--muted); font-size: 13px; font-weight: 700; line-height: 1;
+    cursor: pointer; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .wh-info-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .wh-tip {
+    position: fixed; z-index: 130; width: 320px; max-width: calc(100vw - 16px); max-height: 72vh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.5); padding: 12px 14px;
+    opacity: 0; visibility: hidden; transform: translateY(-6px);
+    transition: opacity .18s ease, transform .18s ease, visibility .18s;
+  }
+  .wh-tip.show { opacity: 1; visibility: visible; transform: none; }
+  .wh-tip-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .wh-info-ladder { display: flex; flex-direction: column; gap: 5px; }
+  .wh-info-row { display: flex; gap: 8px; font-size: 12px; padding: 6px 8px; border-radius: 8px; }
+  .wh-info-row .n { color: var(--muted); flex-shrink: 0; min-width: 90px; white-space: nowrap; }
+  .wh-info-row .main { flex: 1; min-width: 0; }
+  .wh-info-row .name { font-weight: 700; color: var(--text); }
+  .wh-info-row .desc { color: var(--muted); margin-top: 1px; line-height: 1.4; }
+  .wh-info-row.reached .name { color: var(--accent-2); }
+  .wh-info-row.cur { background: var(--panel-2); border: 1px solid var(--line); }
 
   .wh-colors-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .wh-colors-title { font-size: 14px; font-weight: 700; }
@@ -446,6 +470,7 @@
     <div class="wh-body" id="whBody"></div>
   </div>
 </div>
+<div id="whTip" class="wh-tip"></div>
 <input type="file" id="importInput" accept=".json,application/json" style="display:none" />
 <input type="file" id="libFileInput" accept=".svg,image/svg+xml" multiple style="display:none" />
 <input type="file" id="libFolderInput" webkitdirectory multiple style="display:none" />
@@ -2364,23 +2389,23 @@
 
   // ===================== 豆豆仓 =====================
   var WH_MILESTONES = [
-    { n: 10000, label: "初露锋芒" },
-    { n: 20000, label: "渐入佳境" },
-    { n: 50000, label: "万豆成行" },
-    { n: 100000, label: "拼豆达人" },
-    { n: 200000, label: "拼豆大师" },
-    { n: 500000, label: "豆仓传奇" },
-    { n: 1000000, label: "拼豆宗师" },
-    { n: 2000000, label: "豆界神话" }
+    { n: 10000, label: "初露锋芒", desc: "拼出第一万颗，才华初显" },
+    { n: 20000, label: "渐入佳境", desc: "手感渐热，越拼越顺手" },
+    { n: 50000, label: "崭露头角", desc: "实力藏不住，开始发光" },
+    { n: 100000, label: "炉火纯青", desc: "技艺精进，出手就是精品" },
+    { n: 200000, label: "独当一面", desc: "任何图纸都能独自拿下" },
+    { n: 500000, label: "名动一方", desc: "名号响当当，圈内皆知" },
+    { n: 1000000, label: "睥睨天下", desc: "傲视群雄，无人能及" },
+    { n: 2000000, label: "唯我独尊", desc: "巅峰之上，你就是传说" }
   ];
   // 总豆豆数称号（按库中全部图纸的豆豆总量）
   var WH_TITLES = [
-    { n: 50000, label: "豆豆收藏家" },
-    { n: 100000, label: "豆豆鉴赏家" },
-    { n: 200000, label: "豆豆大亨" },
-    { n: 500000, label: "豆豆巨富" },
-    { n: 1000000, label: "豆豆霸主" },
-    { n: 2000000, label: "豆界王者" }
+    { n: 50000, label: "仰望星空", desc: "心怀梦想，抬头望向更高的目标" },
+    { n: 100000, label: "追星逐月", desc: "向着目标日夜兼程" },
+    { n: 200000, label: "伸手摘星", desc: "目标越来越近，伸手可及" },
+    { n: 500000, label: "心比天高", desc: "志向比天高，什么都敢想敢拼" },
+    { n: 1000000, label: "手摘星辰", desc: "星辰已在掌中，梦想近在眼前" },
+    { n: 2000000, label: "敢教日月换新天", desc: "胸怀天地，誓要拼出全新世界" }
   ];
   var WH_LAST_KEY = "pindou_wh_last_placed";
 
@@ -2439,6 +2464,53 @@
   }
   function closeBeadWarehouse() {
     document.getElementById("warehouse").classList.add("hidden");
+    hideWhTip();
+  }
+
+  var whTipTimer = null;
+  function buildWhInfo(kind) {
+    var ctx = window.__whCtx || {};
+    var isTitle = kind === "title";
+    var list = isTitle ? WH_TITLES : WH_MILESTONES;
+    var cur = isTitle ? ctx.titleCur : ctx.miCur;
+    var reachedVal = isTitle ? (ctx.totalBeads || 0) : (ctx.placedBeads || 0);
+    var title = isTitle ? "总豆豆数 · 称号" : "已完成豆豆数 · 里程碑";
+    var html = '<div class="wh-info-ladder">';
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      var reached = reachedVal >= s.n;
+      html += '<div class="wh-info-row' + (reached ? ' reached' : '') + (cur === s ? ' cur' : '') + '">'
+        + '<span class="n">' + fmt(s.n) + ' 颗</span>'
+        + '<span class="main"><span class="name">' + s.label + '</span>'
+        + (s.desc ? '<div class="desc">' + s.desc + '</div>' : '')
+        + '</span></div>';
+    }
+    html += '</div>';
+    return { title: title, html: html };
+  }
+  function showWhTip(kind, anchor) {
+    clearTimeout(whTipTimer);
+    var info = buildWhInfo(kind);
+    var tip = document.getElementById("whTip");
+    tip.innerHTML = '<div class="wh-tip-title">' + info.title + '</div>' + info.html;
+    tip.classList.remove("show");
+    var r = anchor.getBoundingClientRect();
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    var left = r.left, top = r.bottom + 8;
+    if (left + tw > window.innerWidth - 8) left = window.innerWidth - 8 - tw;
+    if (left < 8) left = 8;
+    if (top + th > window.innerHeight - 8) top = r.top - th - 8;
+    if (top < 8) top = 8;
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+    tip.classList.add("show");
+  }
+  function hideWhTip() {
+    document.getElementById("whTip").classList.remove("show");
+  }
+  function scheduleHideWhTip() {
+    clearTimeout(whTipTimer);
+    whTipTimer = setTimeout(hideWhTip, 120);
   }
 
   function renderBeadWarehouse(works, colorLists) {
@@ -2494,14 +2566,6 @@
         + "，叠起来约 " + Math.max(1, Math.round(meters / 3)) + " 层楼高。";
     }
 
-    var achieved = [];
-    for (var b = 0; b < WH_MILESTONES.length; b++) {
-      if (placedBeads >= WH_MILESTONES[b].n) achieved.push(WH_MILESTONES[b].label);
-    }
-    var tips = achieved.length
-      ? '<div class="wh-tips">已解锁里程碑 · ' + achieved.join(' · ') + '</div>'
-      : '';
-
     // 221 色表：先标准色，再补库中出现的自定义色/无色号色
     var rows = [];
     var seen = new Set();
@@ -2542,17 +2606,19 @@
     }
     if (!colorHtml) colorHtml = '<div class="wh-none">没有匹配的颜色</div>';
 
+    window.__whCtx = { totalBeads: totalBeads, placedBeads: placedBeads, titleCur: whTitleCur, miCur: mi.cur };
+
     var body = document.getElementById("whBody");
     body.innerHTML =
       '<div class="wh-top">'
-      + '<div class="wh-card accent wh-card-side"><div class="k">总豆豆数</div><div class="v">' + fmt(totalBeads) + '</div><div class="t">' + whTitleText + '</div></div>'
+      + '<div class="wh-card accent wh-card-side"><button class="wh-info-btn" type="button" data-whinfo="title" title="称号说明">?</button><div class="k">总豆豆数</div><div class="v">' + fmt(totalBeads) + '</div><div class="t">' + whTitleText + '</div></div>'
       + '<div class="wh-milestone">'
+      + '<button class="wh-info-btn" type="button" data-whinfo="milestone" title="里程碑说明">?</button>'
       + '<div class="wh-big">' + fmt(placedBeads) + ' <small>颗已拼 · 完成 ' + pct + '%</small></div>'
       + '<div class="wh-stage">' + miCurText + '</div>'
       + '<div class="wh-bar-wrap"><div class="wh-bar" style="width:' + miPct + '%"></div></div>'
       + '<div class="wh-next">' + miText + '</div>'
       + (fun ? '<div class="wh-fun">' + fun + '</div>' : '')
-      + tips
       + '</div>'
       + '</div>'
       + '<div class="wh-colors-head">'
@@ -2569,6 +2635,14 @@
     document.getElementById("whSearch").addEventListener("input", function () { rerenderWhColors(); });
     document.getElementById("whSortCount").addEventListener("click", function () { setWhSort("count"); });
     document.getElementById("whSortName").addEventListener("click", function () { setWhSort("name"); });
+
+    var whInfoBtns = body.querySelectorAll("[data-whinfo]");
+    for (var bi = 0; bi < whInfoBtns.length; bi++) {
+      (function (btn) {
+        btn.addEventListener("mouseenter", function () { showWhTip(btn.getAttribute("data-whinfo"), btn); });
+        btn.addEventListener("mouseleave", scheduleHideWhTip);
+      })(whInfoBtns[bi]);
+    }
 
     checkMilestoneCelebration(placedBeads);
   }
@@ -2877,6 +2951,9 @@
   document.getElementById("warehouse").addEventListener("click", function (e) {
     if (e.target === this) closeBeadWarehouse();
   });
+  var whTip = document.getElementById("whTip");
+  whTip.addEventListener("mouseenter", function () { clearTimeout(whTipTimer); });
+  whTip.addEventListener("mouseleave", scheduleHideWhTip);
   document.getElementById("libUpload").addEventListener("click", function () {
     document.getElementById("libFileInput").click();
   });

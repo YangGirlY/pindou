@@ -221,6 +221,72 @@
   .dialog-msg { font-size: 13px; color: var(--muted); line-height: 1.6; word-break: break-all; }
   .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 
+  /* ===== 豆豆仓 ===== */
+  .wh-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px; display: flex; flex-direction: column; gap: 14px; }
+  .wh-loading { padding: 40px; text-align: center; color: var(--muted); font-size: 13px; }
+  .wh-top { display: flex; gap: 10px; align-items: stretch; }
+  .wh-card-side { flex: 0 0 140px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+  .wh-card-side .v { font-size: 22px; }
+  .wh-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .wh-card .k { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .wh-card .v { font-size: 24px; font-weight: 700; line-height: 1.1; }
+  .wh-card .v small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .wh-card.accent .v { color: var(--accent); }
+  .wh-card.gold .v { color: var(--accent-2); }
+  .wh-card .t { font-size: 11px; color: var(--accent-2); margin-top: 5px; font-weight: 600; }
+
+  .wh-milestone { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; flex: 1; min-width: 0; }
+  .wh-milestone .wh-big { font-size: 34px; font-weight: 800; color: var(--accent-2); line-height: 1.1; }
+  .wh-milestone .wh-big small { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .wh-stage { font-size: 15px; font-weight: 700; color: var(--accent-2); margin-top: 4px; }
+  .wh-bar-wrap { height: 12px; background: #14171a; border-radius: 7px; overflow: hidden; margin: 10px 0 6px; }
+  .wh-bar {
+    height: 100%; border-radius: 7px; position: relative; overflow: hidden;
+    background: linear-gradient(90deg, #4c9aff, #7cc0ff, #ffd54f, #4c9aff);
+    background-size: 200% 100%;
+    animation: whBarFlow 3s ease infinite;
+    transition: width .5s ease;
+  }
+  .wh-bar::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent);
+    animation: whShimmer 1.7s ease-in-out infinite;
+  }
+  @keyframes whBarFlow {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  @keyframes whShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(250%); }
+  }
+  .wh-next { font-size: 12px; color: var(--muted); }
+  .wh-fun { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+
+  .wh-tips { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; opacity: .85; }
+
+  .wh-colors-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .wh-colors-title { font-size: 14px; font-weight: 700; }
+  .wh-hide-zero { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+  .wh-hide-zero input { accent-color: var(--accent); }
+
+  .wh-colors { display: flex; flex-direction: column; gap: 4px; }
+  .wh-color-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--line); font-size: 12px;
+  }
+  .wh-color-row.zero { opacity: .45; }
+  .wh-swatch { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(255,255,255,.15); flex-shrink: 0; }
+  .wh-code { width: 42px; font-weight: 700; flex-shrink: 0; }
+  .wh-nums { flex: 1; display: flex; gap: 8px; min-width: 0; flex-wrap: wrap; }
+  .wh-nums span { color: var(--muted); white-space: nowrap; }
+  .wh-nums b { color: var(--text); font-weight: 600; }
+  .wh-nums .remain b { color: var(--accent-2); }
+  .wh-mini { width: 60px; height: 6px; background: #14171a; border-radius: 4px; overflow: hidden; flex-shrink: 0; }
+  .wh-mini i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+  .wh-none { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
+
   /* 尺寸后缀 */
   .work-size { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; white-space: nowrap; }
 
@@ -287,6 +353,7 @@
     <button class="btn" id="btnSave" title="保存当前进度到本地">保存进度</button>
     <button class="btn primary" id="btnUpload">上传 SVG 图纸</button>
     <button class="btn" id="btnGenerate" title="打开生成豆豆图工具">生成豆豆图</button>
+    <button class="btn" id="btnWarehouse" title="统计豆豆用量与里程碑">豆豆仓</button>
     <input type="file" id="fileInput" style="display:none" />
     <div class="progress" id="progressBar" style="display:none"><div class="progress-fill" id="progressFill"></div></div>
   </header>
@@ -367,6 +434,18 @@
     <div class="lib-empty" id="libEmpty" style="display:none">当前分类暂无作品</div>
   </div>
 </div>
+
+<div id="warehouse" class="lib-overlay hidden">
+  <div class="lib-panel wh-panel">
+    <div class="lib-head">
+      <span class="lib-title">豆豆仓</span>
+      <div class="lib-head-actions">
+        <button class="btn icon" id="whClose" title="关闭">×</button>
+      </div>
+    </div>
+    <div class="wh-body" id="whBody"></div>
+  </div>
+</div>
 <input type="file" id="importInput" accept=".json,application/json" style="display:none" />
 <input type="file" id="libFileInput" accept=".svg,image/svg+xml" multiple style="display:none" />
 <input type="file" id="libFolderInput" webkitdirectory multiple style="display:none" />
@@ -420,6 +499,9 @@
   var LIB_STORE = "works";
   var LIB_SVG_STORE = "svg_texts";
   var LIB_VERSION = 2;
+
+  // MARD 221 标准色（与 生成豆豆图.html 的色卡一致）：code → hex
+  var MARD_221 = [["A1","#FAF5CD"],["A2","#FCFED6"],["A3","#FCFF92"],["A4","#F7EC5C"],["A5","#F0D83A"],["A6","#FDA951"],["A7","#FA8C4F"],["A8","#FBDA4D"],["A9","#F79D5F"],["A10","#F47E38"],["A11","#FEDB99"],["A12","#FDA276"],["A13","#FEC667"],["A14","#F75842"],["A15","#FBF65E"],["A16","#FEFF97"],["A17","#FDE173"],["A18","#FCBF80"],["A19","#FD7E77"],["A20","#F9D666"],["A21","#FAE393"],["A22","#EDF878"],["A23","#E4C8BA"],["A24","#F3F6A9"],["A25","#FDF785"],["A26","#FFC734"],["B1","#DFF13B"],["B2","#64F343"],["B3","#A1F586"],["B4","#5FDF34"],["B5","#39E158"],["B6","#64E0A4"],["B7","#3EAE7C"],["B8","#1D9B54"],["B9","#2A5037"],["B10","#9AD1BA"],["B11","#627032"],["B12","#1A6E3D"],["B13","#C8E87D"],["B14","#ABE84F"],["B15","#305335"],["B16","#C0ED9C"],["B17","#9EB33E"],["B18","#E6ED4F"],["B19","#26B78E"],["B20","#CBECCF"],["B21","#18616A"],["B22","#0A4241"],["B23","#343B1A"],["B24","#E8FAA6"],["B25","#4E846D"],["B26","#907C35"],["B27","#D0E0AF"],["B28","#9EE5BB"],["B29","#C6DF5F"],["B30","#E3FBB1"],["B31","#B4E691"],["B32","#92AD60"],["C1","#F0FEE4"],["C2","#ABF8FE"],["C3","#A2E0F7"],["C4","#44CDFB"],["C5","#06AADF"],["C6","#54A7E9"],["C7","#3977CA"],["C8","#0F52BD"],["C9","#3349C3"],["C10","#3CBCE3"],["C11","#2ADED3"],["C12","#1E334E"],["C13","#CDE7FE"],["C14","#D5FCF7"],["C15","#21C5C4"],["C16","#1858A2"],["C17","#02D1F3"],["C18","#213244"],["C19","#18869D"],["C20","#1A70A9"],["C21","#BCDDFC"],["C22","#6BB1BB"],["C23","#C8E2FD"],["C24","#7EC5F9"],["C25","#A9E8E0"],["C26","#42ADCF"],["C27","#D0DEF9"],["C28","#BDCEE8"],["C29","#364A89"],["D1","#ACB7EF"],["D2","#868DD3"],["D3","#3554AF"],["D4","#162D7B"],["D5","#B34EC6"],["D6","#B37BDC"],["D7","#8758A9"],["D8","#E3D2FE"],["D9","#D5B9F4"],["D10","#301A49"],["D11","#BEB9E2"],["D12","#DC99CE"],["D13","#B5038D"],["D14","#862993"],["D15","#2F1F8C"],["D16","#E2E4F0"],["D17","#C7D3F9"],["D18","#9A64B8"],["D19","#D8C2D9"],["D20","#9A35AD"],["D21","#940595"],["D22","#38389A"],["D23","#EADBF8"],["D24","#768AE1"],["D25","#4950C2"],["D26","#D6C6EB"],["E1","#F6D4CB"],["E2","#FCC1DD"],["E3","#F6BDE8"],["E4","#E8649E"],["E5","#F0569F"],["E6","#EB4172"],["E7","#C53674"],["E8","#FDDBE9"],["E9","#E376C7"],["E10","#D13B95"],["E11","#F7DAD4"],["E12","#F693BF"],["E13","#B5026A"],["E14","#FAD4BF"],["E15","#F5C9CA"],["E16","#FBF4EC"],["E17","#F7E3EC"],["E18","#F9C8DB"],["E19","#F6BBD1"],["E20","#D7C6CE"],["E21","#C09DA4"],["E22","#B38C9F"],["E23","#937D8A"],["E24","#DEBEE5"],["F1","#FE9381"],["F2","#F63D4B"],["F3","#EE4E3E"],["F4","#FB2A40"],["F5","#E10328"],["F6","#913635"],["F7","#911932"],["F8","#BB0126"],["F9","#E0677A"],["F10","#874628"],["F11","#592323"],["F12","#F3536B"],["F13","#F45C45"],["F14","#FCADB2"],["F15","#D50527"],["F16","#F8C0A9"],["F17","#E89B7D"],["F18","#D07F4A"],["F19","#BE454A"],["F20","#C69495"],["F21","#F2B8C6"],["F22","#F7C3D0"],["F23","#ED806C"],["F24","#E09DAF"],["F25","#E84854"],["G1","#FFE4D3"],["G2","#FCC6AC"],["G3","#F1C4A5"],["G4","#DCB387"],["G5","#E7B34E"],["G6","#E3A014"],["G7","#985C3A"],["G8","#713D2F"],["G9","#E4B685"],["G10","#DA8C42"],["G11","#DAC898"],["G12","#FEC993"],["G13","#B2714B"],["G14","#8B684C"],["G15","#F6F8E3"],["G16","#F2D8C1"],["G17","#77544E"],["G18","#FFE3D5"],["G19","#DD7D41"],["G20","#A5452F"],["G21","#B38561"],["H1","#FFFFFF"],["H2","#FBFBFB"],["H3","#B4B4B4"],["H4","#878787"],["H5","#464648"],["H6","#2C2C2C"],["H7","#010101"],["H8","#E7D6DC"],["H9","#EFEDEE"],["H10","#EBEBEB"],["H11","#CDCDCD"],["H12","#FDF6EE"],["H13","#F4EDF1"],["H14","#CED7D4"],["H15","#9AA6A6"],["H16","#1B1213"],["H17","#F0EEEF"],["H18","#FCFFF6"],["H19","#F2EEE5"],["H20","#96A09F"],["H21","#F8FBE6"],["H22","#CACAD2"],["H23","#9B9C94"],["M1","#BBC6B6"],["M2","#909994"],["M3","#697E81"],["M4","#E0D4BC"],["M5","#D1CCAF"],["M6","#B0AA86"],["M7","#B0A796"],["M8","#AE8082"],["M9","#A68862"],["M10","#C4B3BB"],["M11","#9D7693"],["M12","#644B51"],["M13","#C79266"],["M14","#C27563"],["M15","#747D7A"]];
 
   function genId() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -542,6 +624,7 @@
       svgText: text,
       completed: [],
       totalColors: data.colorList.length,
+      colorList: data.colorList,
       cols: data.cols,
       rows: data.rows,
       tags: [],
@@ -665,6 +748,14 @@
       if (arr[mid] < v) lo = mid + 1; else hi = mid;
     }
     return (v - arr[lo - 1] <= arr[lo] - v) ? (lo - 1) : lo;
+  }
+  function minPositiveDiff(sorted) {
+    var best = Infinity;
+    for (var i = 1; i < sorted.length; i++) {
+      var d = sorted[i] - sorted[i - 1];
+      if (d > 0 && d < best) best = d;
+    }
+    return best === Infinity ? 0 : best;
   }
   function fmt(n) { return n.toLocaleString("zh-CN"); }
 
@@ -800,17 +891,32 @@
     }
     if (cellList.length === 0) throw new Error("未找到拼豆色块格子（色块可能不是矩形）");
 
-    var colVals = Array.from(xs).sort(function (a, b) { return a - b; });
-    var rowVals = Array.from(ys).sort(function (a, b) { return a - b; });
+    // 留空的格子（无色号处）不会出现在 SVG 里，因此不能用「去重坐标的数量」当行列数——
+    // 那样会把字符之间的空白行/列压缩掉。改为：按格子间距 pitch 从最小坐标铺到最大坐标，
+    // 把缺掉的坐标补成空单元格(null)，从而保留原始的行列空白。
+    var colValsSorted = Array.from(xs).sort(function (a, b) { return a - b; });
+    var rowValsSorted = Array.from(ys).sort(function (a, b) { return a - b; });
+    var pitchX = minPositiveDiff(colValsSorted);
+    var pitchY = minPositiveDiff(rowValsSorted);
+    var pitch = pitchX && pitchY ? Math.min(pitchX, pitchY) : (pitchX || pitchY || rectSize);
+
+    var minX = colValsSorted[0], maxX = colValsSorted[colValsSorted.length - 1];
+    var minY = rowValsSorted[0], maxY = rowValsSorted[rowValsSorted.length - 1];
+    var cols = Math.round((maxX - minX) / pitch) + 1;
+    var rows = Math.round((maxY - minY) / pitch) + 1;
+
+    var colVals = [], rowVals = [];
+    for (var ci = 0; ci < cols; ci++) colVals.push(minX + ci * pitch);
+    for (var ri = 0; ri < rows; ri++) rowVals.push(minY + ri * pitch);
     var colIndex = new Map(colVals.map(function (v, i) { return [v, i]; }));
     var rowIndex = new Map(rowVals.map(function (v, i) { return [v, i]; }));
-    var cols = colVals.length, rows = rowVals.length;
 
     var grid = Array.from({ length: rows }, function () { return new Array(cols).fill(null); });
     var counts = new Map();
     for (var k = 0; k < cellList.length; k++) {
       var c = cellList[k];
       var col = colIndex.get(c.x), row = rowIndex.get(c.y);
+      if (col === undefined || row === undefined) continue;
       grid[row][col] = c.fill;
       counts.set(c.fill, (counts.get(c.fill) || 0) + 1);
     }
@@ -966,8 +1072,19 @@
 
   function drawCellLabels(selSet) {
     var s = state.cellSize;
-    if (s * state.scale < 12) return;  // 色号过小不可读时跳过，同时避免大图逐格绘制卡顿
+    var cellPx = s * state.scale;
+    if (cellPx < 12) return;  // 色号过小不可读时跳过，同时避免大图逐格绘制卡顿
     var v = visibleRange(s);
+    var dpr = window.devicePixelRatio || 1;
+    var fontPx = Math.max(1, Math.round(cellPx * 0.36));
+    // 文字改在屏幕坐标系绘制（显式字号，不再经 ctx.scale 缩放），规避 iOS 对缩放文字 GPU 合成导致的乱码
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = "600 " + fontPx + "px Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2, cellPx * 0.13);
     for (var r = v.r0; r <= v.r1; r++) {
       var row = state.grid[r];
       for (var c = v.c0; c <= v.c1; c++) {
@@ -976,32 +1093,21 @@
         var selected = selSet && selSet.has(hex);
         ctx.globalAlpha = selected ? 1 : (selSet ? 0.3 : 1);
         var code = state.codeMap.get(hex) || hex;
-        if (isHollowHex(hex)) drawHollowLabel(ctx, c * s + s / 2, r * s + s / 2, code);
-        else drawLabel(ctx, c * s + s / 2, r * s + s / 2, code, hex);
+        var sx = state.tx + (c * s + s / 2) * state.scale;
+        var sy = state.ty + (r * s + s / 2) * state.scale;
+        if (isHollowHex(hex)) {
+          ctx.fillStyle = "#9aa3ad";
+          ctx.fillText(code, sx, sy);
+        } else {
+          var lum = luminance(hex);
+          ctx.strokeStyle = lum > 0.55 ? "rgba(255,255,255,0.85)" : "rgba(0,0,0,0.75)";
+          ctx.strokeText(code, sx, sy);
+          ctx.fillStyle = lum > 0.55 ? "#111" : "#fff";
+          ctx.fillText(code, sx, sy);
+        }
       }
     }
-    ctx.globalAlpha = 1;
-  }
-
-  function drawHollowLabel(g, x, y, code) {
-    g.font = "600 " + Math.round(state.cellSize * 0.36) + "px Menlo, Consolas, monospace";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillStyle = "#9aa3ad";
-    g.fillText(code, x, y);
-  }
-
-  function drawLabel(g, x, y, code, hex) {
-    var lum = luminance(hex);
-    g.font = "600 " + Math.round(state.cellSize * 0.36) + "px Menlo, Consolas, monospace";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.lineJoin = "round";
-    g.lineWidth = Math.max(2, state.cellSize * 0.13);
-    g.strokeStyle = lum > 0.55 ? "rgba(255,255,255,0.85)" : "rgba(0,0,0,0.75)";
-    g.strokeText(code, x, y);
-    g.fillStyle = lum > 0.55 ? "#111" : "#fff";
-    g.fillText(code, x, y);
+    ctx.restore();
   }
 
   // ===================== Viewport rendering =====================
@@ -2256,6 +2362,269 @@
     document.getElementById("library").classList.add("hidden");
   }
 
+  // ===================== 豆豆仓 =====================
+  var WH_MILESTONES = [
+    { n: 10000, label: "初露锋芒" },
+    { n: 20000, label: "渐入佳境" },
+    { n: 50000, label: "万豆成行" },
+    { n: 100000, label: "拼豆达人" },
+    { n: 200000, label: "拼豆大师" },
+    { n: 500000, label: "豆仓传奇" },
+    { n: 1000000, label: "拼豆宗师" },
+    { n: 2000000, label: "豆界神话" }
+  ];
+  // 总豆豆数称号（按库中全部图纸的豆豆总量）
+  var WH_TITLES = [
+    { n: 50000, label: "豆豆收藏家" },
+    { n: 100000, label: "豆豆鉴赏家" },
+    { n: 200000, label: "豆豆大亨" },
+    { n: 500000, label: "豆豆巨富" },
+    { n: 1000000, label: "豆豆霸主" },
+    { n: 2000000, label: "豆界王者" }
+  ];
+  var WH_LAST_KEY = "pindou_wh_last_placed";
+
+  function whColorKey(e) {
+    var code = String(e.code || "").trim().toUpperCase();
+    if (/^[A-Z]\d+$/.test(code)) return code;   // 标准/自定义色号
+    return String(e.hex || "").toUpperCase();   // 无色号时按色值归类
+  }
+
+  var whSortKey = "count";   // "count" | "name"
+  function whCodeSort(a, b) {
+    var ma = a.code.match(/^([A-Za-z]+)(\d+)$/);
+    var mb = b.code.match(/^([A-Za-z]+)(\d+)$/);
+    if (ma && mb) {
+      if (ma[1] !== mb[1]) return ma[1] < mb[1] ? -1 : 1;
+      return parseInt(ma[2], 10) - parseInt(mb[2], 10);
+    }
+    return a.code < b.code ? -1 : (a.code > b.code ? 1 : 0);
+  }
+  function whSortRows(rows) {
+    if (whSortKey === "name") {
+      rows.sort(function (a, b) { return whCodeSort(a, b); });
+    } else {
+      rows.sort(function (a, b) { return (b.need - a.need) || whCodeSort(a, b); });
+    }
+    return rows;
+  }
+
+  function getWorkColors(work) {
+    if (work.colorList && work.colorList.length) return Promise.resolve(work.colorList);
+    // 旧数据未存 colorList：回读原始 SVG 重新解析一次，并写回缓存
+    return libGetSvg(work.id).then(function (text) {
+      if (!text) return [];
+      var cl = parseSvg(text).colorList;
+      libPatch(work.id, { colorList: cl });
+      work.colorList = cl;
+      return cl;
+    }).catch(function () { return []; });
+  }
+
+  function openBeadWarehouse() {
+    document.getElementById("warehouse").classList.remove("hidden");
+    var body = document.getElementById("whBody");
+    body.innerHTML = '<div class="wh-loading">正在统计豆豆仓…</div>';
+    libList().then(function (works) {
+      if (!works.length) {
+        body.innerHTML = '<div class="wh-none">拼豆库还是空的，先去「上传 SVG 图纸」导入图纸吧</div>';
+        return;
+      }
+      Promise.all(works.map(getWorkColors)).then(function (colorLists) {
+        renderBeadWarehouse(works, colorLists);
+      });
+    }).catch(function (e) {
+      body.innerHTML = '<div class="wh-none">统计失败：' + (e && e.message ? e.message : e) + '</div>';
+    });
+  }
+  function closeBeadWarehouse() {
+    document.getElementById("warehouse").classList.add("hidden");
+  }
+
+  function renderBeadWarehouse(works, colorLists) {
+    var totalBeads = 0, placedBeads = 0;
+    var needByKey = new Map(), doneByKey = new Map();
+
+    for (var i = 0; i < works.length; i++) {
+      var w = works[i];
+      var cl = colorLists[i] || [];
+      var completedSet = new Set((w.completed || []).map(function (h) { return String(h).toUpperCase(); }));
+      for (var j = 0; j < cl.length; j++) {
+        var e = cl[j];
+        var cnt = e.count || 0;
+        totalBeads += cnt;
+        var key = whColorKey(e);
+        needByKey.set(key, (needByKey.get(key) || 0) + cnt);
+        if (completedSet.has(String(e.hex || "").toUpperCase())) {
+          placedBeads += cnt;
+          doneByKey.set(key, (doneByKey.get(key) || 0) + cnt);
+        }
+      }
+    }
+
+    var pct = totalBeads ? Math.round(placedBeads / totalBeads * 100) : 0;
+
+    // 总豆豆数称号
+    var whTitleCur = null;
+    for (var t = 0; t < WH_TITLES.length; t++) {
+      if (totalBeads >= WH_TITLES[t].n) whTitleCur = WH_TITLES[t];
+      else break;
+    }
+    var whTitleText = whTitleCur
+      ? "称号 · " + whTitleCur.label
+      : "集齐 " + fmt(WH_TITLES[0].n) + " 颗解锁称号";
+
+    // 里程碑
+    var mi = { reached: 0, next: null, prev: 0, cur: null };
+    for (var k = 0; k < WH_MILESTONES.length; k++) {
+      var m = WH_MILESTONES[k];
+      if (placedBeads >= m.n) { mi.reached = m.n; mi.prev = m.n; mi.cur = m; }
+      else { mi.next = m; break; }
+    }
+    var miCurText = mi.cur ? "当前阶段 · " + mi.cur.label : "尚未达成里程碑";
+    var miPct = mi.next ? Math.min(100, Math.round((placedBeads - mi.prev) / (mi.next.n - mi.prev) * 100)) : 100;
+    var miText = mi.next
+      ? "再拼 " + fmt(mi.next.n - placedBeads) + " 颗解锁下一等级"
+      : "已达成全部里程碑，豆界传说就是你！";
+
+    var fun = "";
+    if (placedBeads > 0) {
+      var meters = placedBeads * 0.005;   // 每颗拼豆约 5mm
+      fun = "这些豆子首尾相连约 " + (meters >= 1000 ? (meters / 1000).toFixed(2) + " 公里" : Math.round(meters) + " 米")
+        + "，叠起来约 " + Math.max(1, Math.round(meters / 3)) + " 层楼高。";
+    }
+
+    var achieved = [];
+    for (var b = 0; b < WH_MILESTONES.length; b++) {
+      if (placedBeads >= WH_MILESTONES[b].n) achieved.push(WH_MILESTONES[b].label);
+    }
+    var tips = achieved.length
+      ? '<div class="wh-tips">已解锁里程碑 · ' + achieved.join(' · ') + '</div>'
+      : '';
+
+    // 221 色表：先标准色，再补库中出现的自定义色/无色号色
+    var rows = [];
+    var seen = new Set();
+    for (var s = 0; s < MARD_221.length; s++) {
+      var code = MARD_221[s][0];
+      var hex = MARD_221[s][1];
+      seen.add(code);
+      rows.push({ key: code, code: code, hex: hex, need: needByKey.get(code) || 0, done: doneByKey.get(code) || 0 });
+    }
+    needByKey.forEach(function (v, key) {
+      if (!seen.has(key)) rows.push({ key: key, code: key, hex: key.indexOf("#") === 0 ? key : null, need: v, done: doneByKey.get(key) || 0 });
+    });
+    whSortRows(rows);
+    window.__whRows = rows;
+
+    var hideZero = false;   // 首次渲染默认全部展示；控件渲染后再由 rerenderWhColors 读取真实值
+    var q = "";
+    var colorHtml = "";
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      if (hideZero && row.need === 0) continue;
+      if (q && row.code.toLowerCase().indexOf(q) === -1) continue;
+      var swatchHex = row.hex || "#888";
+      var rDone = Math.min(row.need, row.done);
+      var rRemain = row.need - rDone;
+      var miniPct = row.need ? Math.round(rDone / row.need * 100) : 0;
+      colorHtml +=
+        '<div class="wh-color-row' + (row.need === 0 ? ' zero' : '') + '">'
+        + '<span class="wh-swatch" style="background:' + swatchHex + '"></span>'
+        + '<span class="wh-code">' + row.code + '</span>'
+        + '<span class="wh-nums">'
+        + '<span>需 <b>' + fmt(row.need) + '</b></span>'
+        + '<span>已 <b>' + fmt(rDone) + '</b></span>'
+        + '<span class="remain">余 <b>' + fmt(rRemain) + '</b></span>'
+        + '</span>'
+        + '<span class="wh-mini"><i style="width:' + miniPct + '%"></i></span>'
+        + '</div>';
+    }
+    if (!colorHtml) colorHtml = '<div class="wh-none">没有匹配的颜色</div>';
+
+    var body = document.getElementById("whBody");
+    body.innerHTML =
+      '<div class="wh-top">'
+      + '<div class="wh-card accent wh-card-side"><div class="k">总豆豆数</div><div class="v">' + fmt(totalBeads) + '</div><div class="t">' + whTitleText + '</div></div>'
+      + '<div class="wh-milestone">'
+      + '<div class="wh-big">' + fmt(placedBeads) + ' <small>颗已拼 · 完成 ' + pct + '%</small></div>'
+      + '<div class="wh-stage">' + miCurText + '</div>'
+      + '<div class="wh-bar-wrap"><div class="wh-bar" style="width:' + miPct + '%"></div></div>'
+      + '<div class="wh-next">' + miText + '</div>'
+      + (fun ? '<div class="wh-fun">' + fun + '</div>' : '')
+      + tips
+      + '</div>'
+      + '</div>'
+      + '<div class="wh-colors-head">'
+      + '<span class="wh-colors-title">221 色豆子需求</span>'
+      + '<button class="lib-sort-btn' + (whSortKey === "count" ? ' active' : '') + '" id="whSortCount" type="button">数量</button>'
+      + '<button class="lib-sort-btn' + (whSortKey === "name" ? ' active' : '') + '" id="whSortName" type="button">名称</button>'
+      + '<label class="wh-hide-zero"><input type="checkbox" id="whHideZero" /> 隐藏无需求</label>'
+      + '<input class="lib-search" id="whSearch" type="text" placeholder="搜索色号…" style="width:120px" />'
+      + '</div>'
+      + '<div class="wh-colors" id="whColors">' + colorHtml + '</div>';
+
+    // 重新绑定内部控件
+    document.getElementById("whHideZero").addEventListener("change", function () { rerenderWhColors(); });
+    document.getElementById("whSearch").addEventListener("input", function () { rerenderWhColors(); });
+    document.getElementById("whSortCount").addEventListener("click", function () { setWhSort("count"); });
+    document.getElementById("whSortName").addEventListener("click", function () { setWhSort("name"); });
+
+    checkMilestoneCelebration(placedBeads);
+  }
+
+  function setWhSort(key) {
+    if (whSortKey === key) return;
+    whSortKey = key;
+    whSortRows(window.__whRows || []);
+    var c = document.getElementById("whSortCount");
+    var n = document.getElementById("whSortName");
+    if (c) c.classList.toggle("active", key === "count");
+    if (n) n.classList.toggle("active", key === "name");
+    rerenderWhColors();
+  }
+
+  function rerenderWhColors() {
+    var rows = window.__whRows || [];
+    var hideZero = document.getElementById("whHideZero").checked;
+    var q = document.getElementById("whSearch").value.trim().toLowerCase();
+    var html = "";
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      if (hideZero && row.need === 0) continue;
+      if (q && row.code.toLowerCase().indexOf(q) === -1) continue;
+      var swatchHex = row.hex || "#888";
+      var rDone = Math.min(row.need, row.done);
+      var rRemain = row.need - rDone;
+      var miniPct = row.need ? Math.round(rDone / row.need * 100) : 0;
+      html +=
+        '<div class="wh-color-row' + (row.need === 0 ? ' zero' : '') + '">'
+        + '<span class="wh-swatch" style="background:' + swatchHex + '"></span>'
+        + '<span class="wh-code">' + row.code + '</span>'
+        + '<span class="wh-nums">'
+        + '<span>需 <b>' + fmt(row.need) + '</b></span>'
+        + '<span>已 <b>' + fmt(rDone) + '</b></span>'
+        + '<span class="remain">余 <b>' + fmt(rRemain) + '</b></span>'
+        + '</span>'
+        + '<span class="wh-mini"><i style="width:' + miniPct + '%"></i></span>'
+        + '</div>';
+    }
+    document.getElementById("whColors").innerHTML = html || '<div class="wh-none">没有匹配的颜色</div>';
+  }
+
+  function checkMilestoneCelebration(placed) {
+    var last = parseInt(localStorage.getItem(WH_LAST_KEY) || "0", 10);
+    if (isNaN(last)) last = 0;
+    var newly = null;
+    for (var i = 0; i < WH_MILESTONES.length; i++) {
+      if (WH_MILESTONES[i].n > last && WH_MILESTONES[i].n <= placed) newly = WH_MILESTONES[i];
+    }
+    localStorage.setItem(WH_LAST_KEY, String(placed));
+    if (newly) {
+      setTimeout(function () { toast("达成里程碑「" + newly.label + "」！已拼 " + fmt(placed) + " 颗豆子"); }, 350);
+    }
+  }
+
   // ===================== Export / Import =====================
   function exportLibrary() {
     libList().then(function (works) {
@@ -2501,6 +2870,13 @@
   // 拼豆库
   document.getElementById("btnLibrary").addEventListener("click", openLibrary);
   document.getElementById("libClose").addEventListener("click", closeLibrary);
+
+  // 豆豆仓
+  document.getElementById("btnWarehouse").addEventListener("click", openBeadWarehouse);
+  document.getElementById("whClose").addEventListener("click", closeBeadWarehouse);
+  document.getElementById("warehouse").addEventListener("click", function (e) {
+    if (e.target === this) closeBeadWarehouse();
+  });
   document.getElementById("libUpload").addEventListener("click", function () {
     document.getElementById("libFileInput").click();
   });

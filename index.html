@@ -1121,7 +1121,7 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(2, cellPx * 0.13);
+    ctx.lineWidth = Math.max(2, cellPx * 0.16);
     for (var r = v.r0; r <= v.r1; r++) {
       var row = state.grid[r];
       for (var c = v.c0; c <= v.c1; c++) {
@@ -1137,9 +1137,9 @@
           ctx.fillText(code, sx, sy);
         } else {
           var lum = luminance(hex);
-          ctx.strokeStyle = lum > 0.55 ? "rgba(255,255,255,0.85)" : "rgba(0,0,0,0.75)";
+          ctx.strokeStyle = lum > 0.55 ? "rgba(255,255,255,0.95)" : "rgba(0,0,0,0.9)";
           ctx.strokeText(code, sx, sy);
-          ctx.fillStyle = lum > 0.55 ? "#111" : "#fff";
+          ctx.fillStyle = lum > 0.55 ? "#0b0c0e" : "#ffffff";
           ctx.fillText(code, sx, sy);
         }
       }

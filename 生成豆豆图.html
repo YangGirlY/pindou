@@ -51,6 +51,18 @@
   }
   button.secondary { background: #fff; color: var(--ink); border: 1px solid var(--line); }
   button:disabled { opacity: .4; cursor: not-allowed; }
+  select {
+    padding: 9px 10px; font-size: 14px;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: #fff; color: var(--ink);
+  }
+  .split-thumbs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+  .split-thumb { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+  .split-thumb canvas {
+    max-width: 120px; max-height: 120px; border: 1px solid var(--line); border-radius: 6px;
+    image-rendering: pixelated; background: #fff;
+  }
+  .split-thumb-label { font-size: 12px; color: var(--muted); }
   #previewWrap { text-align: center; }
   #preview {
     max-width: 100%; max-height: 280px; cursor: zoom-in;
@@ -79,6 +91,19 @@
     font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 200;
   }
   #toast.show { opacity: 1; }
+  #busy {
+    position: fixed; inset: 0; z-index: 300;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px;
+    background: rgba(0,0,0,.35); color: #fff; font-size: 15px;
+    opacity: 0; pointer-events: none; transition: opacity .15s;
+  }
+  #busy.show { opacity: 1; }
+  .busy-spinner {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 3px solid rgba(255,255,255,.35); border-top-color: #fff;
+    animation: busy-rot .8s linear infinite;
+  }
+  @keyframes busy-rot { to { transform: rotate(360deg); } }
   .stats { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
   .palette { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .sw {
@@ -116,7 +141,9 @@
         <label>高（行）</label>
         <input type="number" id="rowsInput" min="1" max="2000" value="59">
       </div>
+      <button class="secondary" id="origBtn" type="button" title="恢复图片原始像素尺寸" style="padding:8px 14px;font-size:13px;margin-top:18px">原始</button>
       <label class="chk"><input type="checkbox" id="ditherChk" checked> 抖动（过渡更自然）</label>
+      <label class="chk"><input type="checkbox" id="sharpenChk" checked> 锐化细节</label>
       <label class="chk"><input type="checkbox" id="markChk" checked> 格子标色号</label>
       <label class="chk"><input type="checkbox" id="gridLineChk" checked> 网格参考线</label>
       <label class="chk"><input type="checkbox" id="rulerChk" checked> 标尺数字</label>
@@ -156,6 +183,23 @@
       <button class="secondary" id="undoBtn" disabled>撤销合并</button>
       <button class="secondary" id="backBtn">换一张图片</button>
     </div>
+    <div class="field" style="margin-top:16px">
+      <label>分板导出（超大图按 104 板切分，逐块下载独立 SVG）</label>
+      <div class="row" style="gap:10px">
+        <select id="boardType">
+          <option value="single">单板 104×104</option>
+          <option value="doubleV">双板 104×208（竖）</option>
+          <option value="doubleH">双板 208×104（横）</option>
+        </select>
+        <select id="boardLayout">
+          <option value="2+100+2">布局 2+100+2</option>
+          <option value="100+4">布局 100+4</option>
+        </select>
+        <button class="secondary" id="splitPreviewBtn">分板预览</button>
+        <button class="secondary" id="splitBtn">分板下载</button>
+      </div>
+    </div>
+    <div class="split-thumbs hidden" id="splitThumbs"></div>
   </div>
 </div>
 
@@ -176,6 +220,7 @@
 </div>
 
 <div id="toast"></div>
+<div id="busy"><div class="busy-spinner"></div><div>生成中…</div></div>
 
 <script>
 "use strict";
@@ -183,35 +228,116 @@
 /* MARD 221 标准色（Alfonse + 豆豆工坊核对版）—— code + hex */
 var PALETTE = [["A1","#FAF5CD"],["A2","#FCFED6"],["A3","#FCFF92"],["A4","#F7EC5C"],["A5","#F0D83A"],["A6","#FDA951"],["A7","#FA8C4F"],["A8","#FBDA4D"],["A9","#F79D5F"],["A10","#F47E38"],["A11","#FEDB99"],["A12","#FDA276"],["A13","#FEC667"],["A14","#F75842"],["A15","#FBF65E"],["A16","#FEFF97"],["A17","#FDE173"],["A18","#FCBF80"],["A19","#FD7E77"],["A20","#F9D666"],["A21","#FAE393"],["A22","#EDF878"],["A23","#E4C8BA"],["A24","#F3F6A9"],["A25","#FDF785"],["A26","#FFC734"],["B1","#DFF13B"],["B2","#64F343"],["B3","#A1F586"],["B4","#5FDF34"],["B5","#39E158"],["B6","#64E0A4"],["B7","#3EAE7C"],["B8","#1D9B54"],["B9","#2A5037"],["B10","#9AD1BA"],["B11","#627032"],["B12","#1A6E3D"],["B13","#C8E87D"],["B14","#ABE84F"],["B15","#305335"],["B16","#C0ED9C"],["B17","#9EB33E"],["B18","#E6ED4F"],["B19","#26B78E"],["B20","#CBECCF"],["B21","#18616A"],["B22","#0A4241"],["B23","#343B1A"],["B24","#E8FAA6"],["B25","#4E846D"],["B26","#907C35"],["B27","#D0E0AF"],["B28","#9EE5BB"],["B29","#C6DF5F"],["B30","#E3FBB1"],["B31","#B4E691"],["B32","#92AD60"],["C1","#F0FEE4"],["C2","#ABF8FE"],["C3","#A2E0F7"],["C4","#44CDFB"],["C5","#06AADF"],["C6","#54A7E9"],["C7","#3977CA"],["C8","#0F52BD"],["C9","#3349C3"],["C10","#3CBCE3"],["C11","#2ADED3"],["C12","#1E334E"],["C13","#CDE7FE"],["C14","#D5FCF7"],["C15","#21C5C4"],["C16","#1858A2"],["C17","#02D1F3"],["C18","#213244"],["C19","#18869D"],["C20","#1A70A9"],["C21","#BCDDFC"],["C22","#6BB1BB"],["C23","#C8E2FD"],["C24","#7EC5F9"],["C25","#A9E8E0"],["C26","#42ADCF"],["C27","#D0DEF9"],["C28","#BDCEE8"],["C29","#364A89"],["D1","#ACB7EF"],["D2","#868DD3"],["D3","#3554AF"],["D4","#162D7B"],["D5","#B34EC6"],["D6","#B37BDC"],["D7","#8758A9"],["D8","#E3D2FE"],["D9","#D5B9F4"],["D10","#301A49"],["D11","#BEB9E2"],["D12","#DC99CE"],["D13","#B5038D"],["D14","#862993"],["D15","#2F1F8C"],["D16","#E2E4F0"],["D17","#C7D3F9"],["D18","#9A64B8"],["D19","#D8C2D9"],["D20","#9A35AD"],["D21","#940595"],["D22","#38389A"],["D23","#EADBF8"],["D24","#768AE1"],["D25","#4950C2"],["D26","#D6C6EB"],["E1","#F6D4CB"],["E2","#FCC1DD"],["E3","#F6BDE8"],["E4","#E8649E"],["E5","#F0569F"],["E6","#EB4172"],["E7","#C53674"],["E8","#FDDBE9"],["E9","#E376C7"],["E10","#D13B95"],["E11","#F7DAD4"],["E12","#F693BF"],["E13","#B5026A"],["E14","#FAD4BF"],["E15","#F5C9CA"],["E16","#FBF4EC"],["E17","#F7E3EC"],["E18","#F9C8DB"],["E19","#F6BBD1"],["E20","#D7C6CE"],["E21","#C09DA4"],["E22","#B38C9F"],["E23","#937D8A"],["E24","#DEBEE5"],["F1","#FE9381"],["F2","#F63D4B"],["F3","#EE4E3E"],["F4","#FB2A40"],["F5","#E10328"],["F6","#913635"],["F7","#911932"],["F8","#BB0126"],["F9","#E0677A"],["F10","#874628"],["F11","#592323"],["F12","#F3536B"],["F13","#F45C45"],["F14","#FCADB2"],["F15","#D50527"],["F16","#F8C0A9"],["F17","#E89B7D"],["F18","#D07F4A"],["F19","#BE454A"],["F20","#C69495"],["F21","#F2B8C6"],["F22","#F7C3D0"],["F23","#ED806C"],["F24","#E09DAF"],["F25","#E84854"],["G1","#FFE4D3"],["G2","#FCC6AC"],["G3","#F1C4A5"],["G4","#DCB387"],["G5","#E7B34E"],["G6","#E3A014"],["G7","#985C3A"],["G8","#713D2F"],["G9","#E4B685"],["G10","#DA8C42"],["G11","#DAC898"],["G12","#FEC993"],["G13","#B2714B"],["G14","#8B684C"],["G15","#F6F8E3"],["G16","#F2D8C1"],["G17","#77544E"],["G18","#FFE3D5"],["G19","#DD7D41"],["G20","#A5452F"],["G21","#B38561"],["H1","#FFFFFF"],["H2","#FBFBFB"],["H3","#B4B4B4"],["H4","#878787"],["H5","#464648"],["H6","#2C2C2C"],["H7","#010101"],["H8","#E7D6DC"],["H9","#EFEDEE"],["H10","#EBEBEB"],["H11","#CDCDCD"],["H12","#FDF6EE"],["H13","#F4EDF1"],["H14","#CED7D4"],["H15","#9AA6A6"],["H16","#1B1213"],["H17","#F0EEEF"],["H18","#FCFFF6"],["H19","#F2EEE5"],["H20","#96A09F"],["H21","#F8FBE6"],["H22","#CACAD2"],["H23","#9B9C94"],["M1","#BBC6B6"],["M2","#909994"],["M3","#697E81"],["M4","#E0D4BC"],["M5","#D1CCAF"],["M6","#B0AA86"],["M7","#B0A796"],["M8","#AE8082"],["M9","#A68862"],["M10","#C4B3BB"],["M11","#9D7693"],["M12","#644B51"],["M13","#C79266"],["M14","#C27563"],["M15","#747D7A"]];
 
+function rgbToLab(r, g, b) {
+  var R = r / 255, G = g / 255, B = b / 255;
+  R = R > 0.04045 ? Math.pow((R + 0.055) / 1.055, 2.4) : R / 12.92;
+  G = G > 0.04045 ? Math.pow((G + 0.055) / 1.055, 2.4) : G / 12.92;
+  B = B > 0.04045 ? Math.pow((B + 0.055) / 1.055, 2.4) : B / 12.92;
+  var x = (R * 0.4124564 + G * 0.3575761 + B * 0.1804375) / 0.95047;
+  var y = (R * 0.2126729 + G * 0.7151522 + B * 0.0721750);
+  var z = (R * 0.0193339 + G * 0.1191920 + B * 0.9503041) / 1.08883;
+  var fx = x > 0.008856 ? Math.pow(x, 1 / 3) : 7.787 * x + 16 / 116;
+  var fy = y > 0.008856 ? Math.pow(y, 1 / 3) : 7.787 * y + 16 / 116;
+  var fz = z > 0.008856 ? Math.pow(z, 1 / 3) : 7.787 * z + 16 / 116;
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
 var PAL = PALETTE.map(function (p) {
   var h = p[1].slice(1);
-  return {
-    code: p[0], hex: p[1],
-    r: parseInt(h.slice(0, 2), 16),
-    g: parseInt(h.slice(2, 4), 16),
-    b: parseInt(h.slice(4, 6), 16)
-  };
+  var r = parseInt(h.slice(0, 2), 16);
+  var g = parseInt(h.slice(2, 4), 16);
+  var b = parseInt(h.slice(4, 6), 16);
+  return { code: p[0], hex: p[1], r: r, g: g, b: b, lab: rgbToLab(r, g, b) };
 });
 
-function nearestColor(r, g, b) {
-  var best = 0, bestD = Infinity;
-  for (var i = 0; i < PAL.length; i++) {
-    var p = PAL[i];
-    var rmean = (r + p.r) / 2;
-    var dr = r - p.r, dg = g - p.g, db = b - p.b;
-    var d = (2 + rmean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rmean) / 256) * db * db;
-    if (d < bestD) { bestD = d; best = i; }
+function ciede2000(lab1, lab2) {
+  var L1 = lab1[0], a1 = lab1[1], b1 = lab1[2];
+  var L2 = lab2[0], a2 = lab2[1], b2 = lab2[2];
+  var C1 = Math.sqrt(a1 * a1 + b1 * b1);
+  var C2 = Math.sqrt(a2 * a2 + b2 * b2);
+  var Cbar = (C1 + C2) / 2;
+  var Cbar7 = Math.pow(Cbar, 7);
+  var G = 0.5 * (1 - Math.sqrt(Cbar7 / (Cbar7 + 6103515625)));
+  var a1p = (1 + G) * a1;
+  var a2p = (1 + G) * a2;
+  var C1p = Math.sqrt(a1p * a1p + b1 * b1);
+  var C2p = Math.sqrt(a2p * a2p + b2 * b2);
+  var h1p = Math.atan2(b1, a1p); if (h1p < 0) h1p += 2 * Math.PI;
+  var h2p = Math.atan2(b2, a2p); if (h2p < 0) h2p += 2 * Math.PI;
+  var dLp = L2 - L1;
+  var dCp = C2p - C1p;
+  var dhp;
+  if (C1p * C2p === 0) dhp = 0;
+  else if (Math.abs(h2p - h1p) <= Math.PI) dhp = h2p - h1p;
+  else if (h2p - h1p > Math.PI) dhp = h2p - h1p - 2 * Math.PI;
+  else dhp = h2p - h1p + 2 * Math.PI;
+  var dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin(dhp / 2);
+  var Lbarp = (L1 + L2) / 2;
+  var Cbarp = (C1p + C2p) / 2;
+  var hbarp;
+  if (C1p * C2p === 0) hbarp = h1p + h2p;
+  else if (Math.abs(h1p - h2p) <= Math.PI) hbarp = (h1p + h2p) / 2;
+  else if (h1p + h2p < 2 * Math.PI) hbarp = (h1p + h2p + 2 * Math.PI) / 2;
+  else hbarp = (h1p + h2p - 2 * Math.PI) / 2;
+  var T = 1 - 0.17 * Math.cos(hbarp - 30 * Math.PI / 180)
+            + 0.24 * Math.cos(2 * hbarp)
+            + 0.32 * Math.cos(3 * hbarp + 6 * Math.PI / 180)
+            - 0.20 * Math.cos(4 * hbarp - 63 * Math.PI / 180);
+  var dTheta = 30 * Math.PI / 180 * Math.exp(-Math.pow((hbarp * 180 / Math.PI - 275) / 25, 2));
+  var Rc = 2 * Math.sqrt(Math.pow(Cbarp, 7) / (Math.pow(Cbarp, 7) + 6103515625));
+  var SL = 1 + 0.015 * Math.pow(Lbarp - 50, 2) / Math.sqrt(20 + Math.pow(Lbarp - 50, 2));
+  var SC = 1 + 0.045 * Cbarp;
+  var SH = 1 + 0.015 * Cbarp * T;
+  var RT = -Math.sin(2 * dTheta) * Rc;
+  return Math.sqrt(
+    (dLp / SL) * (dLp / SL) +
+    (dCp / SC) * (dCp / SC) +
+    (dHp / SH) * (dHp / SH) +
+    RT * (dCp / SC) * (dHp / SH)
+  );
+}
+
+function labDistSq(a, b) {
+  var d = ciede2000(a, b);
+  return d * d;
+}
+
+function buildColorLut() {
+  var n = 1 << LUT_BITS;
+  var lut = new Int16Array(n * n * n);
+  for (var r = 0; r < n; r++) {
+    for (var g = 0; g < n; g++) {
+      for (var b = 0; b < n; b++) {
+        var lab = rgbToLab((r + 0.5) * 256 / n, (g + 0.5) * 256 / n, (b + 0.5) * 256 / n);
+        var best = 0, bestD = Infinity;
+        for (var i = 0; i < PAL.length; i++) {
+          var d = labDistSq(lab, PAL[i].lab);
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        lut[(r * n + g) * n + b] = best;
+      }
+    }
   }
-  return best;
+  return lut;
+}
+
+function nearestColor(r, g, b) {
+  if (!COLOR_LUT) COLOR_LUT = buildColorLut();
+  var n = 1 << LUT_BITS;
+  var ri = Math.min(n - 1, Math.max(0, (r * n / 256) | 0));
+  var gi = Math.min(n - 1, Math.max(0, (g * n / 256) | 0));
+  var bi = Math.min(n - 1, Math.max(0, (b * n / 256) | 0));
+  return COLOR_LUT[(ri * n + gi) * n + bi];
 }
 
 var PAL_IDX = {};
 for (var i = 0; i < PAL.length; i++) PAL_IDX[PAL[i].code] = i;
 
+var COLOR_LUT = null;
+var LUT_BITS = 5;
+
 function palDist(a, b) {
-  var rmean = (a.r + b.r) / 2;
-  var dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
-  return (2 + rmean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rmean) / 256) * db * db;
+  return labDistSq(a.lab, b.lab);
 }
 
 var img = null, imgName = "";
@@ -226,6 +352,7 @@ var resultCard = document.getElementById("resultCard");
 var colsInput = document.getElementById("colsInput");
 var rowsInput = document.getElementById("rowsInput");
 var ditherChk = document.getElementById("ditherChk");
+var sharpenChk = document.getElementById("sharpenChk");
 var lockChk = document.getElementById("lockChk");
 var markChk = document.getElementById("markChk");
 var gridLineChk = document.getElementById("gridLineChk");
@@ -233,6 +360,7 @@ var rulerChk = document.getElementById("rulerChk");
 var hollowChk = document.getElementById("hollowChk");
 var tolInput = document.getElementById("tolInput");
 var genBtn = document.getElementById("genBtn");
+var origBtn = document.getElementById("origBtn");
 var dlBtn = document.getElementById("dlBtn");
 var backBtn = document.getElementById("backBtn");
 var preview = document.getElementById("preview");
@@ -260,6 +388,10 @@ var pvSvg = null, pvW = 0, pvH = 0, pvScale = 1;
 var pvDragging = false, pvLastX = 0, pvLastY = 0;
 var nameInput = document.getElementById("nameInput");
 var libBtn = document.getElementById("libBtn");
+var boardTypeSelect = document.getElementById("boardType");
+var boardLayoutSelect = document.getElementById("boardLayout");
+var splitBtn = document.getElementById("splitBtn");
+var splitPreviewBtn = document.getElementById("splitPreviewBtn");
 
 dropZone.addEventListener("click", function () { fileInput.click(); });
 fileInput.addEventListener("change", function () {
@@ -276,6 +408,14 @@ dropZone.addEventListener("drop", function (e) {
 });
 
 genBtn.addEventListener("click", function () { if (img) generate(); });
+origBtn.addEventListener("click", function () {
+  if (!img) return;
+  var nw = img.naturalWidth, nh = img.naturalHeight;
+  var s = Math.max(nw, nh) > 2000 ? 2000 / Math.max(nw, nh) : 1;
+  colsInput.value = Math.max(1, Math.round(nw * s));
+  rowsInput.value = Math.max(1, Math.round(nh * s));
+  generate();
+});
 colsInput.addEventListener("input", function () {
   if (!lockChk.checked) return;
   var c = parseInt(colsInput.value, 10);
@@ -288,8 +428,17 @@ rowsInput.addEventListener("input", function () {
   if (isNaN(r) || r < 1) r = 1; else if (r > 2000) r = 2000;
   colsInput.value = Math.max(1, Math.min(2000, Math.round(r * imgRatio)));
 });
+[colsInput, rowsInput, tolInput, limitInput, bgColorInput].forEach(function (el) {
+  el.addEventListener("input", scheduleGenerate);
+});
+[ditherChk, sharpenChk, hollowChk].forEach(function (el) {
+  el.addEventListener("change", scheduleGenerate);
+});
 dlBtn.addEventListener("click", download);
 libBtn.addEventListener("click", saveToLibrary);
+splitBtn.addEventListener("click", splitDownload);
+splitPreviewBtn.addEventListener("click", openSplitPreview);
+boardTypeSelect.addEventListener("change", renderSplitThumbs);
 undoBtn.addEventListener("click", undo);
 backBtn.addEventListener("click", function () {
   img = null; imgName = ""; result = null;
@@ -301,7 +450,7 @@ backBtn.addEventListener("click", function () {
   dropZone.classList.remove("hidden");
 });
 bgColorInput.addEventListener("input", function () { manualBg = bgColorInput.value; });
-bgAutoBtn.addEventListener("click", function () { manualBg = null; bgColorInput.value = "#ffffff"; });
+bgAutoBtn.addEventListener("click", function () { manualBg = null; bgColorInput.value = "#ffffff"; scheduleGenerate(); });
 hollowChk.addEventListener("change", function () {
   bgColorField.classList.toggle("hidden", !hollowChk.checked);
 });
@@ -313,18 +462,40 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape") clos
 zoomIn.addEventListener("click", function () { zoomBy(1.25); });
 zoomOut.addEventListener("click", function () { zoomBy(1 / 1.25); });
 zoomFit.addEventListener("click", fitZoom);
+var zoomRaf = null, zoomAccum = 0, zoomAnchor = null;
 modalBody.addEventListener("wheel", function (e) {
   if (!pvSvg) return;
   e.preventDefault();
-  var factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
   var rect = modalBody.getBoundingClientRect();
-  var mx = e.clientX - rect.left + modalBody.scrollLeft;
-  var my = e.clientY - rect.top + modalBody.scrollTop;
-  var old = pvScale;
-  var s = Math.max(0.05, Math.min(20, old * factor));
-  setZoom(s, false);
-  modalBody.scrollLeft = mx * (s / old) - (e.clientX - rect.left);
-  modalBody.scrollTop = my * (s / old) - (e.clientY - rect.top);
+  var delta = e.deltaY;
+  if (e.deltaMode === 1) delta *= 16;
+  else if (e.deltaMode === 2) delta *= modalBody.clientHeight;
+  if (!zoomAnchor) {
+    zoomAnchor = {
+      mx: e.clientX - rect.left + modalBody.scrollLeft,
+      my: e.clientY - rect.top + modalBody.scrollTop,
+      cx: e.clientX - rect.left,
+      cy: e.clientY - rect.top,
+      old: pvScale
+    };
+  }
+  zoomAccum += delta;
+  if (zoomRaf) return;
+  zoomRaf = requestAnimationFrame(function () {
+    zoomRaf = null;
+    var acc = zoomAccum;
+    zoomAccum = 0;
+    var a = zoomAnchor;
+    zoomAnchor = null;
+    if (!acc || !a) return;
+    var factor = Math.exp(-acc * 0.004);
+    if (factor > 1.25) factor = 1.25;
+    if (factor < 0.8) factor = 0.8;
+    var s = Math.max(0.05, Math.min(20, a.old * factor));
+    setZoom(s, false);
+    modalBody.scrollLeft = a.mx * (s / a.old) - a.cx;
+    modalBody.scrollTop = a.my * (s / a.old) - a.cy;
+  });
 }, { passive: false });
 modalBody.addEventListener("pointerdown", function (e) {
   if (!pvSvg) return;
@@ -352,9 +523,11 @@ function loadFile(file) {
     im.onload = function () {
       img = im;
       imgRatio = im.naturalWidth / im.naturalHeight;
-      // 默认尺寸 = 图片原始像素尺寸（等比 1:1）
-      colsInput.value = Math.max(1, Math.min(2000, Math.round(im.naturalWidth)));
-      rowsInput.value = Math.max(1, Math.min(2000, Math.round(im.naturalHeight)));
+      // 默认尺寸：长宽不超过 208，等比缩放
+      var nw0 = im.naturalWidth, nh0 = im.naturalHeight;
+      var s0 = Math.max(nw0, nh0) > 208 ? 208 / Math.max(nw0, nh0) : 1;
+      colsInput.value = Math.max(1, Math.round(nw0 * s0));
+      rowsInput.value = Math.max(1, Math.round(nh0 * s0));
       dropZone.classList.add("hidden");
       paramCard.classList.remove("hidden");
       generate();
@@ -365,27 +538,116 @@ function loadFile(file) {
   reader.readAsDataURL(file);
 }
 
+function boxSample(img, cols, rows) {
+  var maxSide = Math.max(2048, Math.max(cols, rows) * 2);
+  var sw = img.naturalWidth, sh = img.naturalHeight;
+  var scale = Math.min(1, maxSide / Math.max(sw, sh));
+  var workW = Math.max(1, Math.round(sw * scale));
+  var workH = Math.max(1, Math.round(sh * scale));
+  var c = document.createElement("canvas");
+  c.width = workW; c.height = workH;
+  var ctx = c.getContext("2d");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, 0, 0, workW, workH);
+  var d = ctx.getImageData(0, 0, workW, workH).data;
+
+  var px = new Float32Array(cols * rows * 3);
+  var hollow = new Uint8Array(cols * rows);
+  for (var y = 0; y < rows; y++) {
+    var sy0 = Math.floor(y * workH / rows);
+    var sy1 = Math.max(sy0 + 1, Math.floor((y + 1) * workH / rows));
+    for (var x = 0; x < cols; x++) {
+      var sx0 = Math.floor(x * workW / cols);
+      var sx1 = Math.max(sx0 + 1, Math.floor((x + 1) * workW / cols));
+      var r = 0, g = 0, b = 0, n = 0;
+      for (var yy = sy0; yy < sy1; yy++) {
+        var base = yy * workW * 4;
+        for (var xx = sx0; xx < sx1; xx++) {
+          var i = base + xx * 4;
+          if (d[i + 3] < 128) continue; // 透明像素不采样，视为镂空
+          r += d[i]; g += d[i + 1]; b += d[i + 2];
+          n++;
+        }
+      }
+      var o = (y * cols + x) * 3;
+      if (n === 0) {
+        hollow[y * cols + x] = 1;
+      } else {
+        px[o] = r / n; px[o + 1] = g / n; px[o + 2] = b / n;
+      }
+    }
+  }
+  return { px: px, hollow: hollow };
+}
+
+function unsharpMask(px, hollow, cols, rows, amount) {
+  var out = new Float32Array(cols * rows * 3);
+  for (var y = 0; y < rows; y++) {
+    for (var x = 0; x < cols; x++) {
+      var idx = (y * cols + x) * 3;
+      if (hollow[y * cols + x]) continue;
+      var r = px[idx], g = px[idx + 1], b = px[idx + 2];
+      var lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      var sum = 0, n = 0;
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          var nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+          if (hollow[ny * cols + nx]) continue;
+          var j = (ny * cols + nx) * 3;
+          sum += 0.299 * px[j] + 0.587 * px[j + 1] + 0.114 * px[j + 2];
+          n++;
+        }
+      }
+      var blur = n ? sum / n : lum;
+      var nl = lum + amount * (lum - blur);
+      if (nl < 0) nl = 0; else if (nl > 255) nl = 255;
+      var ratio = lum > 1 ? nl / lum : 1;
+      var vr = r * ratio, vg = g * ratio, vb = b * ratio;
+      if (vr < 0) vr = 0; else if (vr > 255) vr = 255;
+      if (vg < 0) vg = 0; else if (vg > 255) vg = 255;
+      if (vb < 0) vb = 0; else if (vb > 255) vb = 255;
+      out[idx] = vr; out[idx + 1] = vg; out[idx + 2] = vb;
+    }
+  }
+  return out;
+}
+
+var genBusy = false;
+function showBusy() { document.getElementById("busy").classList.add("show"); }
+function hideBusy() { document.getElementById("busy").classList.remove("show"); }
+
+var genTimer = null;
+function scheduleGenerate() {
+  if (genTimer) clearTimeout(genTimer);
+  genTimer = setTimeout(function () { generate(); }, 350);
+}
+
 function generate() {
+  if (!img) return;
+  if (genBusy) { scheduleGenerate(); return; }
+  genBusy = true;
+  showBusy();
+  setTimeout(function () {
+    try { doGenerate(); }
+    finally { hideBusy(); genBusy = false; }
+  }, 30);
+}
+
+function doGenerate() {
   var cols = parseInt(colsInput.value, 10) || 1;
   var rows = parseInt(rowsInput.value, 10) || 1;
   cols = Math.max(1, Math.min(2000, cols));
   rows = Math.max(1, Math.min(2000, rows));
 
-  // 采样：把原图缩到 cols × rows，每格取平均色
-  var c = document.createElement("canvas");
-  c.width = cols; c.height = rows;
-  var ctx = c.getContext("2d");
-  ctx.drawImage(img, 0, 0, cols, rows);
-  var data;
-  try { data = ctx.getImageData(0, 0, cols, rows).data; }
+  // 采样：面积平均（box filter）下采样，固定尺寸下尽量还原细节
+  var sample;
+  try { sample = boxSample(img, cols, rows); }
   catch (e) { alert("读取图片像素失败，请换一张图片"); return; }
-
-  var px = new Float32Array(cols * rows * 3);
-  for (var i = 0; i < cols * rows; i++) {
-    var a = data[i * 4 + 3];
-    if (a < 128) { px[i * 3] = 255; px[i * 3 + 1] = 255; px[i * 3 + 2] = 255; }
-    else { px[i * 3] = data[i * 4]; px[i * 3 + 1] = data[i * 4 + 1]; px[i * 3 + 2] = data[i * 4 + 2]; }
-  }
+  var px = sample.px;
+  var transparentHollow = sample.hollow;
+  if (sharpenChk.checked) px = unsharpMask(px, transparentHollow, cols, rows, 0.35);
 
   var dither = ditherChk.checked;
   var hollow = hollowChk.checked;
@@ -403,10 +665,12 @@ function generate() {
     }
   }
   var grid = new Array(rows);
+  var hasTransparent = false;
   for (var y = 0; y < rows; y++) {
     grid[y] = new Array(cols);
     for (var x = 0; x < cols; x++) {
       var idx = (y * cols + x) * 3;
+      if (transparentHollow[y * cols + x]) { grid[y][x] = -1; hasTransparent = true; continue; }
       var cr = px[idx], cg = px[idx + 1], cb = px[idx + 2];
       if (hollow && bg && Math.max(Math.abs(cr - bg[0]), Math.abs(cg - bg[1]), Math.abs(cb - bg[2])) <= tol) {
         grid[y][x] = -1;
@@ -435,7 +699,7 @@ function generate() {
     var target = parseInt(limitInput.value, 10);
     if (target > 0) { snapshot(); autoReduce(target); }
   }
-  if (hollow) trimGrid();
+  if (hollow || hasTransparent) trimGrid();
   renderPreview();
 }
 
@@ -566,6 +830,7 @@ function renderPreview() {
   });
 
   resultCard.classList.remove("hidden");
+  renderSplitThumbs();
 }
 
 function esc(s) {
@@ -625,6 +890,37 @@ function buildRuler(cols, rows, x0, y0, cell) {
   return out;
 }
 
+function buildLayoutGuides(cols, rows, x0, y0, cell) {
+  var layout = boardLayoutSelect.value;
+  var out = [];
+  var seg = 104;
+  var stroke = "#E84854";
+  var cut;
+  for (var s = 0; s + seg <= cols; s += seg) {
+    if (layout === "2+100+2") {
+      cut = [s + 2, s + seg - 2];
+    } else {
+      cut = [s + seg - 4];
+    }
+    for (var i = 0; i < cut.length; i++) {
+      var c = cut[i];
+      if (c > 0 && c < cols) out.push('<path d="M' + (x0 + c * cell) + ' ' + y0 + 'V' + (y0 + rows * cell) + '" fill="none" stroke="' + stroke + '" stroke-width="2" stroke-dasharray="10 6"/>');
+    }
+  }
+  for (var s2 = 0; s2 + seg <= rows; s2 += seg) {
+    if (layout === "2+100+2") {
+      cut = [s2 + 2, s2 + seg - 2];
+    } else {
+      cut = [s2 + seg - 4];
+    }
+    for (var j = 0; j < cut.length; j++) {
+      var r = cut[j];
+      if (r > 0 && r < rows) out.push('<path d="M' + x0 + ' ' + (y0 + r * cell) + 'H' + (x0 + cols * cell) + '" fill="none" stroke="' + stroke + '" stroke-width="2" stroke-dasharray="10 6"/>');
+    }
+  }
+  return out;
+}
+
 function currentName() {
   var n = (nameInput.value && nameInput.value.trim()) || imgName;
   n = n.replace(/[\\/:*?"<>|]/g, "-").trim() || imgName;
@@ -632,7 +928,11 @@ function currentName() {
 }
 
 function buildSvg() {
-  var cols = result.cols, rows = result.rows;
+  return buildSvgRegion(0, 0, result.cols, result.rows, "", false);
+}
+
+function buildSvgRegion(col0, row0, w, h, label, split) {
+  var cols = w, rows = h;
   var cell = 32;
   var x0 = 40, y0 = 148;
   var mark = markChk.checked;
@@ -641,7 +941,7 @@ function buildSvg() {
 
   var counts = {};
   for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
-    var v = result.grid[y][x];
+    var v = result.grid[row0 + y][col0 + x];
     if (v < 0) continue;
     var code = PAL[v].code;
     counts[code] = (counts[code] || 0) + 1;
@@ -659,10 +959,10 @@ function buildSvg() {
 
   var out = [];
   var dispName = currentName();
-  var title = dispName + " · " + cols + "×" + rows + " 格拼豆图纸";
+  var title = dispName + (label ? " · " + label : "") + " · " + cols + "×" + rows + " 格拼豆图纸";
   out.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif">');
   out.push('<title>' + esc(title) + '</title>');
-  out.push('<text x="' + x0 + '" y="62" font-size="30" fill="#302734" font-weight="700">' + esc(dispName) + '</text>');
+  out.push('<text x="' + x0 + '" y="62" font-size="30" fill="#302734" font-weight="700">' + esc(dispName + (label ? " · " + label : "")) + '</text>');
   out.push('<text x="' + x0 + '" y="98" font-size="18" fill="#302734">MARD 221  /  ' + cols + ' 列 × ' + rows + ' 行  /  ' + used.length + ' 色  /  ' + totalBeads + ' 颗</text>');
 
   if (gridLines) {
@@ -677,7 +977,7 @@ function buildSvg() {
   out.push('<g id="beads" shape-rendering="crispEdges">');
   for (var ry = 0; ry < rows; ry++) {
     for (var cx = 0; cx < cols; cx++) {
-      var v = result.grid[ry][cx];
+      var v = result.grid[row0 + ry][col0 + cx];
       if (v < 0) continue;
       var p = PAL[v];
       out.push('<rect x="' + (x0 + cx * cell) + '" y="' + (y0 + ry * cell) + '" width="' + cell + '" height="' + cell + '" fill="' + p.hex + '" data-code="' + p.code + '"/>');
@@ -691,6 +991,15 @@ function buildSvg() {
     out.push('</g>');
   }
 
+  if (split) {
+    var guides = buildLayoutGuides(cols, rows, x0, y0, cell);
+    if (guides.length) {
+      out.push('<g id="board-layout" fill="none" shape-rendering="crispEdges">');
+      out.push.apply(out, guides);
+      out.push('</g>');
+    }
+  }
+
   if (ruler) {
     out.push('<g id="ruler" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif">');
     out.push.apply(out, buildRuler(cols, rows, x0, y0, cell));
@@ -701,7 +1010,7 @@ function buildSvg() {
     out.push('<g id="codes" text-anchor="middle" font-size="9" font-weight="500">');
     for (var my = 0; my < rows; my++) {
       for (var mx = 0; mx < cols; mx++) {
-        var mv = result.grid[my][mx];
+        var mv = result.grid[row0 + my][col0 + mx];
         if (mv < 0) continue;
         var mp = PAL[mv];
         var txtFill = lum(mp) > 0.6 ? "#15121C" : "#FFFFFF";
@@ -781,6 +1090,167 @@ function download() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+function downloadBlob(text, name) {
+  var blob = new Blob([text], { type: "image/svg+xml" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+
+function boardDims() {
+  var type = boardTypeSelect.value;
+  if (type === "doubleV") return { bw: 104, bh: 208 };
+  if (type === "doubleH") return { bw: 208, bh: 104 };
+  return { bw: 104, bh: 104 };
+}
+
+function buildBoardOverlay(cols, rows) {
+  var d = boardDims();
+  var bw = d.bw, bh = d.bh;
+  var x0 = 40, y0 = 148, cell = 32;
+  var ncol = Math.ceil(cols / bw), nrow = Math.ceil(rows / bh);
+  var total = ncol * nrow;
+  var out = [];
+  for (var c = 1; c < ncol; c++) {
+    var x = x0 + c * bw * cell;
+    out.push('<path d="M' + x + ' ' + y0 + 'V' + (y0 + rows * cell) + '" fill="none" stroke="#E84854" stroke-width="3"/>');
+  }
+  for (var r = 1; r < nrow; r++) {
+    var y = y0 + r * bh * cell;
+    out.push('<path d="M' + x0 + ' ' + y + 'H' + (x0 + cols * cell) + '" fill="none" stroke="#E84854" stroke-width="3"/>');
+  }
+  var idx = 0;
+  for (var r = 0; r < nrow; r++) {
+    for (var c = 0; c < ncol; c++) {
+      idx++;
+      var bx = x0 + c * bw * cell, by = y0 + r * bh * cell;
+      var label = "板" + idx + "/" + total;
+      var tw = label.length * 15 + 20;
+      out.push('<rect x="' + (bx + 6) + '" y="' + (by + 6) + '" width="' + tw + '" height="28" rx="5" fill="#E84854"/>');
+      out.push('<text x="' + (bx + 16) + '" y="' + (by + 26) + '" font-size="15" fill="#fff" font-weight="700">' + label + '</text>');
+    }
+  }
+  return out;
+}
+
+function openSplitPreview() {
+  if (!result) return;
+  var overlay = buildBoardOverlay(result.cols, result.rows).join("");
+  var svg = buildSvg().replace("</svg>", overlay + "</svg>");
+  modalBody.innerHTML = svg;
+  pvSvg = modalBody.querySelector("svg");
+  if (!pvSvg) return;
+  pvW = pvSvg.viewBox.baseVal.width;
+  pvH = pvSvg.viewBox.baseVal.height;
+  var d = boardDims();
+  var ncol = Math.ceil(result.cols / d.bw), nrow = Math.ceil(result.rows / d.bh);
+  modalTitle.textContent = imgName + " · 分板预览 " + result.cols + "×" + result.rows + " → " + ncol + "×" + nrow + " 块";
+  previewModal.classList.remove("hidden");
+  fitZoom();
+}
+
+function splitDownload() {
+  if (!result) return;
+  var d = boardDims();
+  var bw = d.bw, bh = d.bh;
+  var ncol = Math.ceil(result.cols / bw);
+  var nrow = Math.ceil(result.rows / bh);
+  var total = ncol * nrow;
+  var base = currentName();
+  var tasks = [];
+  var idx = 0;
+  for (var r = 0; r < nrow; r++) {
+    for (var c = 0; c < ncol; c++) {
+      var col0 = c * bw, row0 = r * bh;
+      var w = Math.min(bw, result.cols - col0);
+      var h = Math.min(bh, result.rows - row0);
+      if (w <= 0 || h <= 0) continue;
+      idx++;
+      var label = "板 " + idx + "/" + total;
+      var svg = buildSvgRegion(col0, row0, w, h, label, true);
+      tasks.push({ text: svg, name: base + "_板" + idx + "_" + w + "x" + h + ".svg" });
+    }
+  }
+  if (!tasks.length) { alert("没有可导出的分板"); return; }
+  toast("开始分板下载，共 " + tasks.length + " 块");
+  tasks.forEach(function (t, i) {
+    setTimeout(function () { downloadBlob(t.text, t.name); }, i * 350);
+  });
+}
+
+function drawGridRegion(cv, col0, row0, w, h) {
+  cv.width = w; cv.height = h;
+  var ctx = cv.getContext("2d");
+  var imgData = ctx.createImageData(w, h);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var v = result.grid[row0 + y][col0 + x];
+      var i = (y * w + x) * 4;
+      if (v < 0) continue;
+      var p = PAL[v];
+      imgData.data[i] = p.r; imgData.data[i + 1] = p.g; imgData.data[i + 2] = p.b; imgData.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function openBoard(col0, row0, w, h, label) {
+  var svg = buildSvgRegion(col0, row0, w, h, label, true);
+  modalBody.innerHTML = svg;
+  pvSvg = modalBody.querySelector("svg");
+  if (!pvSvg) return;
+  pvW = pvSvg.viewBox.baseVal.width;
+  pvH = pvSvg.viewBox.baseVal.height;
+  modalTitle.textContent = imgName + " · " + label + " " + w + "×" + h + " 格";
+  previewModal.classList.remove("hidden");
+  fitZoom();
+}
+
+function renderSplitThumbs() {
+  var box = document.getElementById("splitThumbs");
+  if (!box || !result) return;
+  box.innerHTML = "";
+  var d = boardDims();
+  var bw = d.bw, bh = d.bh;
+  var ncol = Math.ceil(result.cols / bw);
+  var nrow = Math.ceil(result.rows / bh);
+  var total = ncol * nrow;
+  if (total <= 1) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  var idx = 0;
+  for (var r = 0; r < nrow; r++) {
+    for (var c = 0; c < ncol; c++) {
+      idx++;
+      var col0 = c * bw, row0 = r * bh;
+      var w = Math.min(bw, result.cols - col0);
+      var h = Math.min(bh, result.rows - row0);
+      var item = document.createElement("div");
+      item.className = "split-thumb";
+      var cv = document.createElement("canvas");
+      drawGridRegion(cv, col0, row0, w, h);
+      item.appendChild(cv);
+      var lbl = document.createElement("span");
+      lbl.className = "split-thumb-label";
+      lbl.textContent = "板" + idx + "/" + total + " · " + w + "×" + h;
+      item.appendChild(lbl);
+      item.setAttribute("data-col0", col0);
+      item.setAttribute("data-row0", row0);
+      item.setAttribute("data-w", w);
+      item.setAttribute("data-h", h);
+      item.setAttribute("data-label", "板 " + idx + "/" + total);
+      item.addEventListener("click", function () {
+        openBoard(+this.getAttribute("data-col0"), +this.getAttribute("data-row0"), +this.getAttribute("data-w"), +this.getAttribute("data-h"), this.getAttribute("data-label"));
+      });
+      box.appendChild(item);
+    }
+  }
 }
 
 var toastTimer = null;

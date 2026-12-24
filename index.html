@@ -2471,9 +2471,25 @@
         body.innerHTML = '<div class="wh-none">拼豆库还是空的，先去「上传 SVG 图纸」导入图纸吧</div>';
         return;
       }
-      Promise.all(works.map(getWorkColors)).then(function (colorLists) {
-        renderBeadWarehouse(works, colorLists);
-      });
+      // 逐张顺序处理，避免大量 SVG 同时解析导致内存暴涨（iPad 上几十张图会闪退）
+      var colorLists = new Array(works.length);
+      var i = 0;
+      function step() {
+        if (i >= works.length) {
+          renderBeadWarehouse(works, colorLists);
+          return;
+        }
+        var idx = i++;
+        body.innerHTML = '<div class="wh-loading">正在统计豆豆仓… ' + idx + ' / ' + works.length + '</div>';
+        getWorkColors(works[idx]).then(function (cl) {
+          colorLists[idx] = cl || [];
+          setTimeout(step, 0);
+        }).catch(function () {
+          colorLists[idx] = [];
+          setTimeout(step, 0);
+        });
+      }
+      step();
     }).catch(function (e) {
       body.innerHTML = '<div class="wh-none">统计失败：' + (e && e.message ? e.message : e) + '</div>';
     });

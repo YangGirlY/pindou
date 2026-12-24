@@ -22,6 +22,14 @@
   .wrap { max-width: 720px; margin: 0 auto; }
   h1 { font-size: 22px; margin: 0 0 4px; }
   .sub { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+  .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .back-link {
+    flex: none; display: inline-block; padding: 8px 14px;
+    font-size: 13px; font-weight: 600; color: var(--ink);
+    background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    text-decoration: none; white-space: nowrap;
+  }
+  .back-link:hover { border-color: var(--accent); color: var(--accent); }
   .card {
     background: var(--card); border: 1px solid var(--line);
     border-radius: 12px; padding: 20px; margin-bottom: 16px;
@@ -43,6 +51,7 @@
     width: 100%; max-width: 340px; padding: 8px 10px; font-size: 14px;
     border: 1px solid var(--line); border-radius: 8px;
   }
+  .field input[type=range] { width: 120px; }
   .chk { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
   button {
     padding: 10px 22px; font-size: 15px; font-weight: 600;
@@ -104,6 +113,25 @@
     animation: busy-rot .8s linear infinite;
   }
   @keyframes busy-rot { to { transform: rotate(360deg); } }
+  .crop-body { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  .crop-toolbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .ratio-btn {
+    padding: 6px 14px; font-size: 13px; border: 1px solid var(--line);
+    background: #fff; border-radius: 8px; cursor: pointer; color: inherit;
+  }
+  .ratio-btn.active { border-color: var(--accent); background: #fff2f2; box-shadow: 0 0 0 2px var(--accent); }
+  .crop-stage { position: relative; overflow: hidden; background: #222; border-radius: 8px; max-width: 100%; }
+  .crop-stage img { display: block; max-width: 88vw; max-height: 56vh; user-select: none; }
+  .crop-box {
+    position: absolute; box-sizing: border-box; cursor: move;
+    border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.5);
+  }
+  .crop-handle { position: absolute; width: 14px; height: 14px; background: #fff; border: 1px solid rgba(0,0,0,.4); border-radius: 2px; }
+  .crop-handle.nw { left: -7px; top: -7px; cursor: nwse-resize; }
+  .crop-handle.ne { right: -7px; top: -7px; cursor: nesw-resize; }
+  .crop-handle.sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+  .crop-handle.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+  .crop-actions { display: flex; gap: 12px; }
   .stats { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
   .palette { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .sw {
@@ -119,8 +147,13 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>生成豆豆图</h1>
-  <p class="sub">图片 → MARD 221 色拼豆图纸（导出 SVG，再导入拼豆工具使用）</p>
+  <div class="topbar">
+    <div>
+      <h1>生成豆豆图</h1>
+      <p class="sub">图片 → MARD 221 色拼豆图纸（导出 SVG，再导入拼豆工具使用）</p>
+    </div>
+    <a class="back-link" href="index.html">← 返回拼豆工具</a>
+  </div>
 
   <div class="card">
     <div class="drop" id="dropZone">
@@ -142,8 +175,17 @@
         <input type="number" id="rowsInput" min="1" max="2000" value="59">
       </div>
       <button class="secondary" id="origBtn" type="button" title="恢复图片原始像素尺寸" style="padding:8px 14px;font-size:13px;margin-top:18px">原始</button>
+      <button class="secondary" id="cropBtn" type="button" title="裁剪图片" style="padding:8px 14px;font-size:13px;margin-top:18px">裁剪</button>
       <label class="chk"><input type="checkbox" id="ditherChk" checked> 抖动（过渡更自然）</label>
+      <div class="field">
+        <label>抖动强度 <span id="ditherAmountVal">0.85</span></label>
+        <input type="range" id="ditherAmountInput" min="0" max="1" step="0.05" value="0.85">
+      </div>
       <label class="chk"><input type="checkbox" id="sharpenChk" checked> 锐化细节</label>
+      <div class="field">
+        <label>锐化强度 <span id="sharpenAmountVal">0.35</span></label>
+        <input type="range" id="sharpenAmountInput" min="0" max="1.5" step="0.05" value="0.35">
+      </div>
       <label class="chk"><input type="checkbox" id="markChk" checked> 格子标色号</label>
       <label class="chk"><input type="checkbox" id="gridLineChk" checked> 网格参考线</label>
       <label class="chk"><input type="checkbox" id="rulerChk" checked> 标尺数字</label>
@@ -197,6 +239,7 @@
         </select>
         <button class="secondary" id="splitPreviewBtn">分板预览</button>
         <button class="secondary" id="splitBtn">分板下载</button>
+        <button class="secondary" id="splitLibBtn">放入拼豆库</button>
       </div>
     </div>
     <div class="split-thumbs hidden" id="splitThumbs"></div>
@@ -216,6 +259,37 @@
       <button id="modalDl">下载 SVG</button>
     </div>
     <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="cropModal">
+  <div class="modal-backdrop" id="cropBackdrop"></div>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span class="title">裁剪图片</span>
+      <button class="secondary" id="cropClose">关闭</button>
+    </div>
+    <div class="modal-body crop-body">
+      <div class="crop-toolbar">
+        <button class="ratio-btn" data-ratio="free" type="button">自由</button>
+        <button class="ratio-btn active" data-ratio="1:1" type="button">正方形</button>
+        <button class="ratio-btn" data-ratio="3:4" type="button">3:4</button>
+        <button class="ratio-btn" data-ratio="4:3" type="button">4:3</button>
+      </div>
+      <div class="crop-stage" id="cropStage">
+        <img id="cropImg" draggable="false" alt="">
+        <div class="crop-box" id="cropBox">
+          <div class="crop-handle nw" data-h="nw"></div>
+          <div class="crop-handle ne" data-h="ne"></div>
+          <div class="crop-handle sw" data-h="sw"></div>
+          <div class="crop-handle se" data-h="se"></div>
+        </div>
+      </div>
+      <div class="crop-actions">
+        <button class="secondary" id="cropCancel" type="button">取消</button>
+        <button id="cropApply" type="button">确认裁剪</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -297,9 +371,11 @@ function ciede2000(lab1, lab2) {
   );
 }
 
+var LAB_L_EXTRA = 0.25; // 额外亮度权重：让匹配更倾向亮度接近的色号，减少平滑区的深浅色块
 function labDistSq(a, b) {
   var d = ciede2000(a, b);
-  return d * d;
+  var dl = a[0] - b[0];
+  return d * d + LAB_L_EXTRA * dl * dl;
 }
 
 function buildColorLut() {
@@ -352,7 +428,11 @@ var resultCard = document.getElementById("resultCard");
 var colsInput = document.getElementById("colsInput");
 var rowsInput = document.getElementById("rowsInput");
 var ditherChk = document.getElementById("ditherChk");
+var ditherAmountInput = document.getElementById("ditherAmountInput");
+var ditherAmountVal = document.getElementById("ditherAmountVal");
 var sharpenChk = document.getElementById("sharpenChk");
+var sharpenAmountInput = document.getElementById("sharpenAmountInput");
+var sharpenAmountVal = document.getElementById("sharpenAmountVal");
 var lockChk = document.getElementById("lockChk");
 var markChk = document.getElementById("markChk");
 var gridLineChk = document.getElementById("gridLineChk");
@@ -392,6 +472,170 @@ var boardTypeSelect = document.getElementById("boardType");
 var boardLayoutSelect = document.getElementById("boardLayout");
 var splitBtn = document.getElementById("splitBtn");
 var splitPreviewBtn = document.getElementById("splitPreviewBtn");
+var splitLibBtn = document.getElementById("splitLibBtn");
+var cropModal = document.getElementById("cropModal");
+var cropBackdrop = document.getElementById("cropBackdrop");
+var cropClose = document.getElementById("cropClose");
+var cropCancel = document.getElementById("cropCancel");
+var cropApply = document.getElementById("cropApply");
+var cropImg = document.getElementById("cropImg");
+var cropBox = document.getElementById("cropBox");
+var cropBtn = document.getElementById("cropBtn");
+var ratioBtns = document.querySelectorAll(".ratio-btn");
+var cropRatio = [1, 1];
+var cropRect = { x: 0, y: 0, w: 0, h: 0 };
+var cropDrag = null;
+
+function cropClamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+function parseRatio(s) {
+  if (s === "free") return null;
+  var p = s.split(":");
+  return [parseInt(p[0], 10), parseInt(p[1], 10)];
+}
+
+function initCropRect() {
+  var W = cropImg.offsetWidth, H = cropImg.offsetHeight;
+  if (!W || !H) return;
+  var m = 8, aw = W - m * 2, ah = H - m * 2, w, h;
+  if (!cropRatio) { w = aw; h = ah; }
+  else {
+    var r = cropRatio[0] / cropRatio[1];
+    w = aw; h = w / r;
+    if (h > ah) { h = ah; w = h * r; }
+  }
+  cropRect = { x: (W - w) / 2, y: (H - h) / 2, w: w, h: h };
+  renderCropBox();
+}
+
+function renderCropBox() {
+  cropBox.style.left = cropRect.x + "px";
+  cropBox.style.top = cropRect.y + "px";
+  cropBox.style.width = cropRect.w + "px";
+  cropBox.style.height = cropRect.h + "px";
+}
+
+function setCropRatio(s) {
+  cropRatio = parseRatio(s);
+  for (var i = 0; i < ratioBtns.length; i++) {
+    var on = ratioBtns[i].getAttribute("data-ratio") === s;
+    if (on) ratioBtns[i].classList.add("active"); else ratioBtns[i].classList.remove("active");
+  }
+  initCropRect();
+}
+
+function openCrop() {
+  if (!img) return;
+  cropModal.classList.remove("hidden");
+  cropImg.src = img.src;
+  if (cropImg.complete && cropImg.naturalWidth) requestAnimationFrame(initCropRect);
+  else cropImg.onload = function () { requestAnimationFrame(initCropRect); };
+}
+
+function closeCrop() {
+  cropModal.classList.add("hidden");
+  cropDrag = null;
+}
+
+function applyCrop() {
+  var W = cropImg.offsetWidth, H = cropImg.offsetHeight;
+  var iw = cropImg.naturalWidth, ih = cropImg.naturalHeight;
+  if (!W || !H || !iw || !ih) return;
+  var sx = cropRect.x / W * iw, sy = cropRect.y / H * ih;
+  var sw = cropRect.w / W * iw, sh = cropRect.h / H * ih;
+  if (sw < 1 || sh < 1) return;
+  var c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(sw));
+  c.height = Math.max(1, Math.round(sh));
+  var ctx = c.getContext("2d");
+  ctx.drawImage(cropImg, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  var im = new Image();
+  im.onload = function () {
+    img = im;
+    imgRatio = im.naturalWidth / im.naturalHeight;
+    var s0 = Math.max(im.naturalWidth, im.naturalHeight) > 208 ? 208 / Math.max(im.naturalWidth, im.naturalHeight) : 1;
+    colsInput.value = Math.max(1, Math.round(im.naturalWidth * s0));
+    rowsInput.value = Math.max(1, Math.round(im.naturalHeight * s0));
+    closeCrop();
+    generate();
+  };
+  im.onerror = function () { alert("裁剪失败"); };
+  im.src = c.toDataURL("image/png");
+}
+
+function onCropMove(e) {
+  if (!cropDrag) return;
+  e.preventDefault();
+  var dx = e.clientX - cropDrag.startX;
+  var dy = e.clientY - cropDrag.startY;
+  var o = cropDrag.orig;
+  var W = cropImg.offsetWidth, H = cropImg.offsetHeight;
+  if (!W || !H) return;
+  var min = 20;
+
+  if (cropDrag.type === "move") {
+    cropRect = { x: cropClamp(o.x + dx, 0, Math.max(0, W - o.w)), y: cropClamp(o.y + dy, 0, Math.max(0, H - o.h)), w: o.w, h: o.h };
+    renderCropBox();
+    return;
+  }
+
+  var t = cropDrag.type;
+  var ax = (t.indexOf("w") >= 0) ? o.x + o.w : o.x;
+  var ay = (t.indexOf("n") >= 0) ? o.y + o.h : o.y;
+  var dirX = (t.indexOf("e") >= 0) ? 1 : -1;
+  var dirY = (t.indexOf("s") >= 0) ? 1 : -1;
+
+  if (cropRatio) {
+    var ratio = cropRatio[0] / cropRatio[1];
+    var nw = Math.max(min, o.w + dirX * dx);
+    var nh = nw / ratio;
+    if (nh < min) { nh = min; nw = nh * ratio; }
+    var bx = (t.indexOf("w") >= 0) ? ax - nw : ax;
+    var by = (t.indexOf("n") >= 0) ? ay - nh : ay;
+    if (bx < 0) { nw = ax; nh = nw / ratio; bx = 0; }
+    if (by < 0) { nh = ay; nw = nh * ratio; by = 0; }
+    if (bx + nw > W) { nw = W - bx; nh = nw / ratio; }
+    if (by + nh > H) { nh = H - by; nw = nh * ratio; }
+    if (nw < min || nh < min) return;
+    cropRect = { x: bx, y: by, w: nw, h: nh };
+  } else {
+    var fw = Math.max(min, o.w + dirX * dx);
+    var fh = Math.max(min, o.h + dirY * dy);
+    var fx = (t.indexOf("w") >= 0) ? ax - fw : ax;
+    var fy = (t.indexOf("n") >= 0) ? ay - fh : ay;
+    if (fx < 0) { fw = ax; fx = 0; }
+    if (fy < 0) { fh = ay; fy = 0; }
+    if (fx + fw > W) fw = W - fx;
+    if (fy + fh > H) fh = H - fy;
+    if (fw < min || fh < min) return;
+    cropRect = { x: fx, y: fy, w: fw, h: fh };
+  }
+  renderCropBox();
+}
+
+function onCropUp() {
+  cropDrag = null;
+  document.removeEventListener("pointermove", onCropMove);
+  document.removeEventListener("pointerup", onCropUp);
+}
+
+cropBtn.addEventListener("click", openCrop);
+cropClose.addEventListener("click", closeCrop);
+cropCancel.addEventListener("click", closeCrop);
+cropBackdrop.addEventListener("click", closeCrop);
+cropApply.addEventListener("click", applyCrop);
+for (var ri = 0; ri < ratioBtns.length; ri++) {
+  (function (btn) {
+    btn.addEventListener("click", function () { setCropRatio(btn.getAttribute("data-ratio")); });
+  })(ratioBtns[ri]);
+}
+cropBox.addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  var h = e.target.getAttribute ? e.target.getAttribute("data-h") : null;
+  cropDrag = { type: h || "move", startX: e.clientX, startY: e.clientY, orig: { x: cropRect.x, y: cropRect.y, w: cropRect.w, h: cropRect.h } };
+  document.addEventListener("pointermove", onCropMove);
+  document.addEventListener("pointerup", onCropUp);
+});
 
 dropZone.addEventListener("click", function () { fileInput.click(); });
 fileInput.addEventListener("change", function () {
@@ -431,6 +675,14 @@ rowsInput.addEventListener("input", function () {
 [colsInput, rowsInput, tolInput, limitInput, bgColorInput].forEach(function (el) {
   el.addEventListener("input", scheduleGenerate);
 });
+sharpenAmountInput.addEventListener("input", function () {
+  sharpenAmountVal.textContent = sharpenAmountInput.value;
+  scheduleGenerate();
+});
+ditherAmountInput.addEventListener("input", function () {
+  ditherAmountVal.textContent = ditherAmountInput.value;
+  scheduleGenerate();
+});
 [ditherChk, sharpenChk, hollowChk].forEach(function (el) {
   el.addEventListener("change", scheduleGenerate);
 });
@@ -438,6 +690,7 @@ dlBtn.addEventListener("click", download);
 libBtn.addEventListener("click", saveToLibrary);
 splitBtn.addEventListener("click", splitDownload);
 splitPreviewBtn.addEventListener("click", openSplitPreview);
+splitLibBtn.addEventListener("click", splitSaveToLibrary);
 boardTypeSelect.addEventListener("change", renderSplitThumbs);
 undoBtn.addEventListener("click", undo);
 backBtn.addEventListener("click", function () {
@@ -544,12 +797,30 @@ function boxSample(img, cols, rows) {
   var scale = Math.min(1, maxSide / Math.max(sw, sh));
   var workW = Math.max(1, Math.round(sw * scale));
   var workH = Math.max(1, Math.round(sh * scale));
+  // 多级降采样：逐级 2:1 缩小，避免一次性大倍率缩放造成的混叠/模糊
+  var cw = sw, ch = sh;
+  var src = document.createElement("canvas");
+  src.width = cw; src.height = ch;
+  var sctx = src.getContext("2d");
+  sctx.drawImage(img, 0, 0);
+  while (cw > workW * 2 || ch > workH * 2) {
+    var nw = Math.max(1, Math.round(cw / 2));
+    var nh = Math.max(1, Math.round(ch / 2));
+    var dst = document.createElement("canvas");
+    dst.width = nw; dst.height = nh;
+    var dctx = dst.getContext("2d");
+    dctx.imageSmoothingEnabled = true;
+    dctx.imageSmoothingQuality = "high";
+    dctx.drawImage(src, 0, 0, nw, nh);
+    src = dst;
+    cw = nw; ch = nh;
+  }
   var c = document.createElement("canvas");
   c.width = workW; c.height = workH;
   var ctx = c.getContext("2d");
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, 0, 0, workW, workH);
+  ctx.drawImage(src, 0, 0, workW, workH);
   var d = ctx.getImageData(0, 0, workW, workH).data;
 
   var px = new Float32Array(cols * rows * 3);
@@ -647,7 +918,7 @@ function doGenerate() {
   catch (e) { alert("读取图片像素失败，请换一张图片"); return; }
   var px = sample.px;
   var transparentHollow = sample.hollow;
-  if (sharpenChk.checked) px = unsharpMask(px, transparentHollow, cols, rows, 0.35);
+  if (sharpenChk.checked) px = unsharpMask(px, transparentHollow, cols, rows, parseFloat(sharpenAmountInput.value) || 0);
 
   var dither = ditherChk.checked;
   var hollow = hollowChk.checked;
@@ -666,9 +937,45 @@ function doGenerate() {
   }
   var grid = new Array(rows);
   var hasTransparent = false;
+  var ds = parseFloat(ditherAmountInput.value);
+  if (isNaN(ds)) ds = 0;
+  // 抖动遮罩：按"平滑度"区分——皮肤/天空/草地等平滑大色块全强度抖动消除色块，纹理/边缘区几乎不抖避免噪点
+  var ditherMask = null;
+  if (dither && ds > 0) {
+    ditherMask = new Float32Array(cols * rows);
+    for (var gy = 0; gy < rows; gy++) {
+      for (var gx = 0; gx < cols; gx++) {
+        var gi = gy * cols + gx;
+        if (transparentHollow[gi]) { ditherMask[gi] = 0; continue; }
+        var go = gi * 3;
+        var lsum = 0, lsum2 = 0, cnt = 0;
+        for (var oy = -1; oy <= 1; oy++) {
+          var ny = gy + oy;
+          if (ny < 0 || ny >= rows) continue;
+          for (var ox = -1; ox <= 1; ox++) {
+            var nx = gx + ox;
+            if (nx < 0 || nx >= cols) continue;
+            var ni = ny * cols + nx;
+            if (transparentHollow[ni]) continue;
+            var no = ni * 3;
+            var l = 0.299 * px[no] + 0.587 * px[no + 1] + 0.114 * px[no + 2];
+            lsum += l; lsum2 += l * l;
+            cnt++;
+          }
+        }
+        if (cnt < 4) { ditherMask[gi] = 0; continue; }
+        var mean = lsum / cnt;
+        var variance = lsum2 / cnt - mean * mean;
+        // 平方放大，让"平坦"与"纹理"分得更开：方差小（皮肤/天空/草地）→ ≈1 全强度；方差大（纹理/边缘）→ →0 几乎不抖
+        ditherMask[gi] = 1 / (1 + variance * variance / 2500);
+      }
+    }
+  }
   for (var y = 0; y < rows; y++) {
     grid[y] = new Array(cols);
-    for (var x = 0; x < cols; x++) {
+    var ltr = (y % 2 === 0);
+    for (var xi = 0; xi < cols; xi++) {
+      var x = ltr ? xi : (cols - 1 - xi);
       var idx = (y * cols + x) * 3;
       if (transparentHollow[y * cols + x]) { grid[y][x] = -1; hasTransparent = true; continue; }
       var cr = px[idx], cg = px[idx + 1], cb = px[idx + 2];
@@ -678,16 +985,31 @@ function doGenerate() {
       }
       var p = nearestColor(cr, cg, cb);
       grid[y][x] = p;
-      if (dither) {
-        var er = cr - PAL[p].r, eg = cg - PAL[p].g, eb = cb - PAL[p].b;
-        if (x + 1 < cols) {
-          px[idx + 3] += er * 7 / 16; px[idx + 4] += eg * 7 / 16; px[idx + 5] += eb * 7 / 16;
-        }
-        if (y + 1 < rows) {
-          var dl = ((y + 1) * cols + (x - 1)) * 3, dc = ((y + 1) * cols + x) * 3, dr2 = ((y + 1) * cols + (x + 1)) * 3;
-          if (x > 0) { px[dl] += er * 3 / 16; px[dl + 1] += eg * 3 / 16; px[dl + 2] += eb * 3 / 16; }
-          px[dc] += er * 5 / 16; px[dc + 1] += eg * 5 / 16; px[dc + 2] += eb * 5 / 16;
-          if (x + 1 < cols) { px[dr2] += er * 1 / 16; px[dr2 + 1] += eg * 1 / 16; px[dr2 + 2] += eb * 1 / 16; }
+      if (dither && ds > 0) {
+        var atten = 1;
+        if (ditherMask) atten = ditherMask[y * cols + x];
+        var eff = ds * atten;
+        var er = (cr - PAL[p].r) * eff, eg = (cg - PAL[p].g) * eff, eb = (cb - PAL[p].b) * eff;
+        if (ltr) {
+          if (x + 1 < cols) {
+            px[idx + 3] += er * 7 / 16; px[idx + 4] += eg * 7 / 16; px[idx + 5] += eb * 7 / 16;
+          }
+          if (y + 1 < rows) {
+            var dl = ((y + 1) * cols + (x - 1)) * 3, dc = ((y + 1) * cols + x) * 3, dr2 = ((y + 1) * cols + (x + 1)) * 3;
+            if (x > 0) { px[dl] += er * 3 / 16; px[dl + 1] += eg * 3 / 16; px[dl + 2] += eb * 3 / 16; }
+            px[dc] += er * 5 / 16; px[dc + 1] += eg * 5 / 16; px[dc + 2] += eb * 5 / 16;
+            if (x + 1 < cols) { px[dr2] += er * 1 / 16; px[dr2 + 1] += eg * 1 / 16; px[dr2 + 2] += eb * 1 / 16; }
+          }
+        } else {
+          if (x > 0) {
+            px[idx - 3] += er * 7 / 16; px[idx - 2] += eg * 7 / 16; px[idx - 1] += eb * 7 / 16;
+          }
+          if (y + 1 < rows) {
+            var dr = ((y + 1) * cols + (x + 1)) * 3, dc2 = ((y + 1) * cols + x) * 3, dl2 = ((y + 1) * cols + (x - 1)) * 3;
+            if (x + 1 < cols) { px[dr] += er * 3 / 16; px[dr + 1] += eg * 3 / 16; px[dr + 2] += eb * 3 / 16; }
+            px[dc2] += er * 5 / 16; px[dc2 + 1] += eg * 5 / 16; px[dc2 + 2] += eb * 5 / 16;
+            if (x > 0) { px[dl2] += er * 1 / 16; px[dl2 + 1] += eg * 1 / 16; px[dl2 + 2] += eb * 1 / 16; }
+          }
         }
       }
     }
@@ -1305,24 +1627,38 @@ function putWork(work) {
   });
 }
 
+function buildColorList(col0, row0, w, h) {
+  var counts = {};
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var v = result.grid[row0 + y][col0 + x];
+      if (v < 0) continue;
+      var code = PAL[v].code;
+      counts[code] = (counts[code] || 0) + 1;
+    }
+  }
+  var list = [];
+  for (var code in counts) {
+    var hex = null;
+    for (var i = 0; i < PAL.length; i++) if (PAL[i].code === code) { hex = PAL[i].hex; break; }
+    list.push({ code: code, hex: hex || "#888", count: counts[code] });
+  }
+  list.sort(function (a, b) { return b.count - a.count; });
+  return list;
+}
+
 function saveToLibrary() {
   if (!result) return;
   var name = currentName();
-  var colorSet = {};
-  for (var y = 0; y < result.rows; y++) {
-    for (var x = 0; x < result.cols; x++) {
-      var v = result.grid[y][x];
-      if (v < 0) continue;
-      colorSet[PAL[v].code] = true;
-    }
-  }
+  var colorList = buildColorList(0, 0, result.cols, result.rows);
   var work = {
     id: genId(),
     fileName: name,
     title: name,
     svgText: buildSvg(),
     completed: [],
-    totalColors: Object.keys(colorSet).length,
+    totalColors: colorList.length,
+    colorList: colorList,
     cols: result.cols,
     rows: result.rows,
     tags: [],
@@ -1336,6 +1672,60 @@ function saveToLibrary() {
   }).catch(function (e) {
     alert("写入拼豆库失败：" + (e && e.message ? e.message : e));
     libBtn.disabled = false;
+  });
+}
+
+function splitSaveToLibrary() {
+  if (!result) return;
+  var d = boardDims();
+  var bw = d.bw, bh = d.bh;
+  var ncol = Math.ceil(result.cols / bw);
+  var nrow = Math.ceil(result.rows / bh);
+  var total = ncol * nrow;
+  var base = currentName();
+  var tasks = [];
+  var idx = 0;
+  for (var r = 0; r < nrow; r++) {
+    for (var c = 0; c < ncol; c++) {
+      var col0 = c * bw, row0 = r * bh;
+      var w = Math.min(bw, result.cols - col0);
+      var h = Math.min(bh, result.rows - row0);
+      if (w <= 0 || h <= 0) continue;
+      idx++;
+      var label = "板 " + idx + "/" + total;
+      var colorList = buildColorList(col0, row0, w, h);
+      var title = base + "_板" + idx;
+      tasks.push({
+        id: genId(),
+        fileName: title,
+        title: title,
+        svgText: buildSvgRegion(col0, row0, w, h, label, true),
+        completed: [],
+        totalColors: colorList.length,
+        colorList: colorList,
+        cols: w,
+        rows: h,
+        tags: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+    }
+  }
+  if (!tasks.length) { alert("没有可导出的分板"); return; }
+  splitLibBtn.disabled = true;
+  var done = 0;
+  var chain = Promise.resolve();
+  tasks.forEach(function (work) {
+    chain = chain.then(function () {
+      return putWork(work).then(function () { done++; });
+    });
+  });
+  chain.then(function () {
+    toast("已放入拼豆库 " + done + " 块");
+    splitLibBtn.disabled = false;
+  }).catch(function (e) {
+    alert("写入拼豆库失败：" + (e && e.message ? e.message : e));
+    splitLibBtn.disabled = false;
   });
 }
 </script>

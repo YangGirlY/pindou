@@ -385,7 +385,7 @@
     <button class="btn primary" id="btnUpload">上传 SVG 图纸</button>
     <button class="btn" id="btnGenerate" title="打开生成豆豆图工具">生成豆豆图</button>
     <button class="btn" id="btnWarehouse" title="统计豆豆用量与里程碑">豆豆仓</button>
-    <input type="file" id="fileInput" style="display:none" />
+    <input type="file" id="fileInput" accept=".svg" style="display:none" />
     <div class="progress" id="progressBar" style="display:none"><div class="progress-fill" id="progressFill"></div></div>
   </header>
 
@@ -482,7 +482,7 @@
 </div>
 <div id="whTip" class="wh-tip"></div>
 <input type="file" id="importInput" accept=".json,application/json" style="display:none" />
-<input type="file" id="libFileInput" accept=".svg,image/svg+xml" multiple style="display:none" />
+<input type="file" id="libFileInput" accept=".svg" multiple style="display:none" />
 <input type="file" id="libFolderInput" webkitdirectory multiple style="display:none" />
 
 <div id="dedupDialog" class="dialog-overlay hidden">
@@ -1060,6 +1060,45 @@
     return false;
   }
 
+  // 棋盘位图缓存：整图栅格化一次，缩小/适配视图时直接贴图，避免大图逐格绘制在 iPad 上卡顿
+  var BOARD_CACHE_PPC = 4;          // 缓存每格像素（覆盖 cellPx ≤ 4 的缩小视图）
+  var BOARD_CACHE_MAX_PX = 4000000; // 缓存最大像素（约 16MB，超过则退回逐格绘制）
+  var boardCache = null;
+  var boardCacheSig = "";
+  function boardSig() {
+    var s = state.workId + "|" + state.hollowMode;
+    if (state.hollowMode !== "none") {
+      var arr = Array.from(state.completed).sort();
+      for (var i = 0; i < arr.length; i++) s += "|" + arr[i];
+    }
+    return s;
+  }
+  function buildBoardCache() {
+    var ppc = BOARD_CACHE_PPC;
+    var c = document.createElement("canvas");
+    c.width = state.cols * ppc;
+    c.height = state.rows * ppc;
+    var g = c.getContext("2d");
+    for (var r = 0; r < state.rows; r++) {
+      var row = state.grid[r];
+      for (var cc = 0; cc < state.cols; cc++) {
+        var hex = row[cc];
+        if (!hex) continue;
+        if (isHollowHex(hex)) g.fillStyle = "rgba(255,255,255,0.06)";
+        else g.fillStyle = hex;
+        g.fillRect(cc * ppc, r * ppc, ppc, ppc);
+      }
+    }
+    boardCache = c;
+    boardCacheSig = boardSig();
+  }
+  function drawBoardCached(s, W, H) {
+    if (!boardCache || boardSig() !== boardCacheSig) buildBoardCache();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(boardCache, 0, 0, W, H);
+    drawRefLines(s, visibleRange(s));
+  }
+
   function drawBoard(s, W, H) {
     var v = visibleRange(s);
     for (var r = v.r0; r <= v.r1; r++) {
@@ -1175,8 +1214,12 @@
     var s = state.cellSize;
     var W = state.cols * s, H = state.rows * s;
 
-    // 底图：直接由棋盘数据绘制色块 + 网格线
-    drawBoard(s, W, H);
+    // 底图：缩小视图用整图缓存贴图，放大视图逐格绘制
+    if (s * state.scale <= BOARD_CACHE_PPC && state.cols * state.rows * BOARD_CACHE_PPC * BOARD_CACHE_PPC <= BOARD_CACHE_MAX_PX) {
+      drawBoardCached(s, W, H);
+    } else {
+      drawBoard(s, W, H);
+    }
 
     var selHexes = null;
     if (mergeMode && mergeSel.size) {
@@ -1274,10 +1317,16 @@
     flashHexes = Array.isArray(hexes) ? hexes : [hexes];
     flashStart = performance.now();
     if (flashRaf) cancelAnimationFrame(flashRaf);
+    var lastFrame = 0;
     function tick() {
-      var t = performance.now() - flashStart;
+      var now = performance.now();
+      var t = now - flashStart;
       if (t > 650) { flashHexes = null; flashRaf = null; render(); return; }
-      render();
+      // 约 30fps 节流：闪烁动画无需每帧全量重绘，iPad 上减半绘制开销
+      if (now - lastFrame >= 33) {
+        lastFrame = now;
+        render();
+      }
       flashRaf = requestAnimationFrame(tick);
     }
     flashRaf = requestAnimationFrame(tick);
@@ -1496,7 +1545,7 @@
       flashComplete(g.hexes.slice());
       celebrate(before.done, after.done, after.total);
     }
-    saveProgress();
+    scheduleSaveProgress();
   }
 
   function makeMergeGroupItem(group) {
@@ -1860,6 +1909,17 @@
     toast._t = setTimeout(function () { el.classList.remove("show"); }, 1600);
   }
 
+  var saveTimer = null;
+  function scheduleSaveProgress() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { saveTimer = null; saveProgress(); }, 500);
+  }
+  function flushSaveProgress() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    saveProgress();
+  }
   function saveProgress() {
     if (!state.workId) { toast("请先从库中选择或上传图纸"); return; }
     libPatch(state.workId, {
@@ -1905,7 +1965,7 @@
       flashComplete(hex);
       celebrate(before.done, after.done, after.total);
     }
-    saveProgress();
+    scheduleSaveProgress();
   }
 
   // ===================== Library =====================
@@ -2425,6 +2485,15 @@
   ];
   var WH_LAST_KEY = "pindou_wh_last_placed";
 
+  // 2.6mm 拼豆单颗约 0.01g（1000 颗约 10g），按颗数 × 单颗重量换算克数
+  var BEAD_GRAMS = 0.01;
+  function fmtGrams(g) {
+    if (g >= 1000) return (Math.round(g / 10) / 100) + " 公斤";
+    if (g >= 100) return Math.round(g) + " 克";
+    if (g >= 10) return (Math.round(g * 10) / 10) + " 克";
+    return (Math.round(g * 100) / 100) + " 克";
+  }
+
   function whColorKey(e) {
     var code = String(e.code || "").trim().toUpperCase();
     if (/^[A-Z]\d+$/.test(code)) return code;   // 标准/自定义色号
@@ -2632,6 +2701,8 @@
         + '<span>需 <b>' + fmt(row.need) + '</b></span>'
         + '<span>已 <b>' + fmt(rDone) + '</b></span>'
         + '<span class="remain">余 <b>' + fmt(rRemain) + '</b></span>'
+        + '<span class="wh-g">共需 <b>' + fmtGrams(row.need * BEAD_GRAMS) + '</b></span>'
+        + '<span class="wh-g remain">还需补 <b>' + fmtGrams(rRemain * BEAD_GRAMS) + '</b></span>'
         + '</span>'
         + '<span class="wh-mini"><i style="width:' + miniPct + '%"></i></span>'
         + '</div>';
@@ -2711,6 +2782,8 @@
         + '<span>需 <b>' + fmt(row.need) + '</b></span>'
         + '<span>已 <b>' + fmt(rDone) + '</b></span>'
         + '<span class="remain">余 <b>' + fmt(rRemain) + '</b></span>'
+        + '<span class="wh-g">共需 <b>' + fmtGrams(row.need * BEAD_GRAMS) + '</b></span>'
+        + '<span class="wh-g remain">还需补 <b>' + fmtGrams(rRemain * BEAD_GRAMS) + '</b></span>'
         + '</span>'
         + '<span class="wh-mini"><i style="width:' + miniPct + '%"></i></span>'
         + '</div>';
@@ -2965,6 +3038,10 @@
     });
   });
   document.getElementById("btnSave").addEventListener("click", saveProgress);
+  document.addEventListener("pagehide", flushSaveProgress);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") flushSaveProgress();
+  });
 
   // 生成豆豆图工具入口
   document.getElementById("btnGenerate").addEventListener("click", function () {

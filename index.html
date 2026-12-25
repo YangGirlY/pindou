@@ -197,7 +197,7 @@
   .work-bar-wrap { height: 6px; background: #14171a; border-radius: 4px; overflow: hidden; }
   .work-bar { height: 100%; background: var(--accent); border-radius: 4px; }
   .work.done .work-bar { background: var(--muted); }
-  .work-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+  .work-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex-shrink: 0; }
   .btn.small { padding: 5px 10px; font-size: 12px; }
   .btn.danger { color: #ffb4b4; border-color: rgba(255,107,107,.4); }
 
@@ -2098,6 +2098,12 @@
     tagBtn.className = "btn small";
     tagBtn.textContent = "标签";
     tagBtn.addEventListener("click", function () { openTagDialogSingle(work); });
+    var splitBtn = document.createElement("button");
+    splitBtn.className = "btn small";
+    splitBtn.textContent = "分板";
+    splitBtn.addEventListener("click", function () {
+      window.open("生成豆豆图.html?split=" + encodeURIComponent(work.id), "_blank");
+    });
     var delBtn = document.createElement("button");
     delBtn.className = "btn small danger";
     delBtn.textContent = "删除";
@@ -2106,7 +2112,7 @@
         libDelete(work.id).then(function () { renderLibrary(); });
       }
     });
-    actions.appendChild(openBtn); actions.appendChild(tagBtn); actions.appendChild(delBtn);
+    actions.appendChild(openBtn); actions.appendChild(tagBtn); actions.appendChild(splitBtn); actions.appendChild(delBtn);
 
     card.appendChild(thumb); card.appendChild(info); card.appendChild(actions);
     renderThumb(work, thumb);

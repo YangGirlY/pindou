@@ -72,6 +72,20 @@
     image-rendering: pixelated; background: #fff;
   }
   .split-thumb-label { font-size: 12px; color: var(--muted); }
+  .split-src { font-size: 13px; color: var(--muted); }
+  .board-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .board-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .board-row .b-no { font-weight: 600; font-size: 13px; min-width: 38px; }
+  .board-row input[type="number"] { width: 56px; padding: 5px 6px; font-size: 13px; }
+  .board-row .b-del { margin-left: auto; padding: 4px 10px; font-size: 13px; }
+  .board-row.unselected { opacity: .55; }
+  .lib-pick-list { display: flex; flex-direction: column; gap: 8px; }
+  .lib-pick-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: #fff; }
+  .lib-pick-item:hover { border-color: var(--accent); }
+  .lib-pick-item canvas { width: 72px; height: 42px; border: 1px solid var(--line); border-radius: 4px; image-rendering: pixelated; background: #fff; }
+  .lib-pick-item .lp-name { font-weight: 600; font-size: 14px; }
+  .lib-pick-item .lp-meta { font-size: 12px; color: var(--muted); }
+  .lib-pick-empty { padding: 20px; text-align: center; color: var(--muted); font-size: 14px; }
   #previewWrap { text-align: center; }
   #preview {
     max-width: 100%; max-height: 280px; cursor: zoom-in;
@@ -211,38 +225,57 @@
 
   <div class="card hidden" id="resultCard">
     <div id="previewWrap"><canvas id="preview"></canvas></div>
-    <div class="hint" style="margin-top:6px">点击图片可预览完整图纸（含参考线 / 标尺 / 图例）</div>
+    <div class="hint" id="previewHint" style="margin-top:6px">点击图片可预览完整图纸（含参考线 / 标尺 / 图例）</div>
     <div class="stats" id="stats"></div>
     <div class="hint" id="mergeHint"></div>
     <div class="palette" id="palette"></div>
-    <div class="field" style="margin-top:14px">
+    <div class="field" id="nameField" style="margin-top:14px">
       <label>文件名（可选，可填中文名）</label>
       <input type="text" id="nameInput" placeholder="留空则用图片原名">
     </div>
-    <div class="row" style="margin-top:16px">
+    <div class="field" id="boardSpecField" style="margin-top:14px">
+      <label>底板规格（在图纸上画底板布局线）</label>
+      <select id="boardSpec">
+        <option value="none">无</option>
+        <option value="2+100+2">2+100+2</option>
+        <option value="100+4">100+4</option>
+      </select>
+    </div>
+    <div class="row" id="mainActions" style="margin-top:16px">
       <button id="dlBtn">下载 SVG 图纸</button>
       <button class="secondary" id="libBtn">放入拼豆库</button>
       <button class="secondary" id="undoBtn" disabled>撤销合并</button>
       <button class="secondary" id="backBtn">换一张图片</button>
     </div>
     <div class="field" style="margin-top:16px">
-      <label>分板导出（超大图按 104 板切分，逐块下载独立 SVG）</label>
-      <div class="row" style="gap:10px">
-        <select id="boardType">
-          <option value="single">单板 104×104</option>
-          <option value="doubleV">双板 104×208（竖）</option>
-          <option value="doubleH">双板 208×104（横）</option>
+      <label>分板导出（上传/从库选择图纸，按列×行范围切分）</label>
+      <div class="row" style="gap:10px;margin-bottom:10px;flex-wrap:wrap">
+        <button class="secondary" id="splitUploadBtn" type="button">上传图纸分板</button>
+        <button class="secondary" id="splitFromLibBtn" type="button">从拼豆库选择</button>
+        <span class="split-src" id="splitSourceName"></span>
+      </div>
+      <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <span style="font-size:13px;color:var(--muted)">每板默认</span>
+        <input type="number" id="autoBW" min="1" max="2000" value="104" style="width:64px">
+        <span style="font-size:13px;color:var(--muted)">×</span>
+        <input type="number" id="autoBH" min="1" max="2000" value="104" style="width:64px">
+        <button class="secondary" id="autoSplitBtn" type="button">按尺寸自动分板</button>
+        <select id="boardLayout" title="底板布局线">
+          <option value="2+100+2">底板 2+100+2</option>
+          <option value="100+4">底板 100+4</option>
         </select>
-        <select id="boardLayout">
-          <option value="2+100+2">布局 2+100+2</option>
-          <option value="100+4">布局 100+4</option>
-        </select>
+      </div>
+      <div id="boardList" class="board-list"></div>
+      <div class="row" style="gap:10px;margin-top:8px">
+        <button class="secondary" id="addBoardBtn" type="button">+ 添加一块板</button>
+      </div>
+      <div class="row" style="gap:10px;margin-top:10px">
         <button class="secondary" id="splitPreviewBtn">分板预览</button>
         <button class="secondary" id="splitBtn">分板下载</button>
         <button class="secondary" id="splitLibBtn">放入拼豆库</button>
       </div>
     </div>
-    <div class="split-thumbs hidden" id="splitThumbs"></div>
+    <input type="file" id="splitFileInput" accept=".svg" style="display:none" />
   </div>
 </div>
 
@@ -290,6 +323,17 @@
         <button id="cropApply" type="button">确认裁剪</button>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="libPickModal">
+  <div class="modal-backdrop" id="libPickBackdrop"></div>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span class="title">从拼豆库选择图纸</span>
+      <button class="secondary" id="libPickClose">关闭</button>
+    </div>
+    <div class="modal-body" id="libPickBody"></div>
   </div>
 </div>
 
@@ -420,6 +464,8 @@ var img = null, imgName = "";
 var imgRatio = 1;
 var result = null;
 var selectedCode = null;
+var splitSource = null;   // { grid, cols, rows, name } 当前分板的数据源
+var boards = [];          // [{ c0, c1, r0, r1, selected }] 0-indexed 含端点
 
 var dropZone = document.getElementById("dropZone");
 var fileInput = document.getElementById("fileInput");
@@ -468,11 +514,24 @@ var pvSvg = null, pvW = 0, pvH = 0, pvScale = 1;
 var pvDragging = false, pvLastX = 0, pvLastY = 0;
 var nameInput = document.getElementById("nameInput");
 var libBtn = document.getElementById("libBtn");
-var boardTypeSelect = document.getElementById("boardType");
 var boardLayoutSelect = document.getElementById("boardLayout");
+var boardSpecSelect = document.getElementById("boardSpec");
 var splitBtn = document.getElementById("splitBtn");
 var splitPreviewBtn = document.getElementById("splitPreviewBtn");
 var splitLibBtn = document.getElementById("splitLibBtn");
+var autoBWInput = document.getElementById("autoBW");
+var autoBHInput = document.getElementById("autoBH");
+var autoSplitBtn = document.getElementById("autoSplitBtn");
+var addBoardBtn = document.getElementById("addBoardBtn");
+var boardListEl = document.getElementById("boardList");
+var splitUploadBtn = document.getElementById("splitUploadBtn");
+var splitFromLibBtn = document.getElementById("splitFromLibBtn");
+var splitSourceName = document.getElementById("splitSourceName");
+var splitFileInput = document.getElementById("splitFileInput");
+var libPickModal = document.getElementById("libPickModal");
+var libPickBackdrop = document.getElementById("libPickBackdrop");
+var libPickClose = document.getElementById("libPickClose");
+var libPickBody = document.getElementById("libPickBody");
 var cropModal = document.getElementById("cropModal");
 var cropBackdrop = document.getElementById("cropBackdrop");
 var cropClose = document.getElementById("cropClose");
@@ -691,13 +750,27 @@ libBtn.addEventListener("click", saveToLibrary);
 splitBtn.addEventListener("click", splitDownload);
 splitPreviewBtn.addEventListener("click", openSplitPreview);
 splitLibBtn.addEventListener("click", splitSaveToLibrary);
-boardTypeSelect.addEventListener("change", renderSplitThumbs);
+autoSplitBtn.addEventListener("click", autoSplit);
+addBoardBtn.addEventListener("click", function () {
+  boards.push({ c0: 0, c1: 0, r0: 0, r1: 0, selected: true });
+  renderBoardList();
+});
+splitUploadBtn.addEventListener("click", function () { splitFileInput.click(); });
+splitFileInput.addEventListener("change", function () {
+  if (splitFileInput.files && splitFileInput.files[0]) loadSplitFile(splitFileInput.files[0]);
+  splitFileInput.value = "";
+});
+splitFromLibBtn.addEventListener("click", openLibPicker);
+libPickClose.addEventListener("click", function () { libPickModal.classList.add("hidden"); });
+libPickBackdrop.addEventListener("click", function () { libPickModal.classList.add("hidden"); });
 undoBtn.addEventListener("click", undo);
 backBtn.addEventListener("click", function () {
   img = null; imgName = ""; result = null;
+  splitSource = null; boards = [];
   historyStack.length = 0;
   nameInput.value = "";
   fileInput.value = "";
+  splitSourceName.textContent = "";
   resultCard.classList.add("hidden");
   paramCard.classList.add("hidden");
   dropZone.classList.remove("hidden");
@@ -1152,7 +1225,7 @@ function renderPreview() {
   });
 
   resultCard.classList.remove("hidden");
-  renderSplitThumbs();
+  resetSplitSource();
 }
 
 function esc(s) {
@@ -1161,29 +1234,32 @@ function esc(s) {
 
 function lum(p) { return (0.299 * p.r + 0.587 * p.g + 0.114 * p.b) / 255; }
 
-function buildGridLines(cols, rows, x0, y0, cell) {
+function buildGridLines(cols, rows, x0, y0, cell, layout) {
+  var off = (layout === "2+100+2") ? 2 : 0;
   var out = [];
   var gridW = cols * cell, gridH = rows * cell;
+  function isTen(i) { return (i - off) % 10 === 0; }
+  function isMid(i) { return (i - off) % 10 === 5; }
   // 普通格线（每个格子边界，每5/10格位置除外）
   var norm = [];
   for (var i = 1; i < cols; i++) {
-    if (i % 10 === 0 || i % 10 === 5) continue;
+    if (isTen(i) || isMid(i)) continue;
     norm.push('M' + (x0 + i * cell) + ' ' + y0 + 'V' + (y0 + gridH));
   }
   for (var j = 1; j < rows; j++) {
-    if (j % 10 === 0 || j % 10 === 5) continue;
+    if (isTen(j) || isMid(j)) continue;
     norm.push('M' + x0 + ' ' + (y0 + j * cell) + 'H' + (x0 + gridW));
   }
   if (norm.length) out.push('<path d="' + norm.join('') + '" fill="none" stroke="#72717A" stroke-width="0.65" stroke-opacity="0.56"/>');
   // 中间第5格 虚线
   var mid = [];
-  for (var i2 = 5; i2 < cols; i2 += 10) mid.push('M' + (x0 + i2 * cell) + ' ' + y0 + 'V' + (y0 + gridH));
-  for (var j2 = 5; j2 < rows; j2 += 10) mid.push('M' + x0 + ' ' + (y0 + j2 * cell) + 'H' + (x0 + gridW));
+  for (var i2 = 1; i2 < cols; i2++) if (isMid(i2)) mid.push('M' + (x0 + i2 * cell) + ' ' + y0 + 'V' + (y0 + gridH));
+  for (var j2 = 1; j2 < rows; j2++) if (isMid(j2)) mid.push('M' + x0 + ' ' + (y0 + j2 * cell) + 'H' + (x0 + gridW));
   if (mid.length) out.push('<path d="' + mid.join('') + '" fill="none" stroke="#A73183" stroke-width="1.8" stroke-dasharray="7 4"/>');
   // 每10格粗线 + 外框
   var ten = [];
-  for (var i3 = 10; i3 < cols; i3 += 10) ten.push('M' + (x0 + i3 * cell) + ' ' + y0 + 'V' + (y0 + gridH));
-  for (var j3 = 10; j3 < rows; j3 += 10) ten.push('M' + x0 + ' ' + (y0 + j3 * cell) + 'H' + (x0 + gridW));
+  for (var i3 = 1; i3 < cols; i3++) if (isTen(i3)) ten.push('M' + (x0 + i3 * cell) + ' ' + y0 + 'V' + (y0 + gridH));
+  for (var j3 = 1; j3 < rows; j3++) if (isTen(j3)) ten.push('M' + x0 + ' ' + (y0 + j3 * cell) + 'H' + (x0 + gridW));
   ten.push('M' + x0 + ' ' + y0 + 'V' + (y0 + gridH));
   ten.push('M' + (x0 + gridW) + ' ' + y0 + 'V' + (y0 + gridH));
   ten.push('M' + x0 + ' ' + y0 + 'H' + (x0 + gridW));
@@ -1212,8 +1288,7 @@ function buildRuler(cols, rows, x0, y0, cell) {
   return out;
 }
 
-function buildLayoutGuides(cols, rows, x0, y0, cell) {
-  var layout = boardLayoutSelect.value;
+function buildLayoutGuides(cols, rows, x0, y0, cell, layout) {
   var out = [];
   var seg = 104;
   var stroke = "#E84854";
@@ -1250,20 +1325,20 @@ function currentName() {
 }
 
 function buildSvg() {
-  return buildSvgRegion(0, 0, result.cols, result.rows, "", false);
+  return buildSvgRegion(result, 0, 0, result.cols, result.rows, "", false);
 }
 
-function buildSvgRegion(col0, row0, w, h, label, split) {
+function buildSvgRegion(src, col0, row0, w, h, label, split, previewOnly) {
   var cols = w, rows = h;
   var cell = 32;
   var x0 = 40, y0 = 148;
-  var mark = markChk.checked;
-  var gridLines = gridLineChk.checked;
-  var ruler = rulerChk.checked;
+  var mark = previewOnly ? false : markChk.checked;
+  var gridLines = previewOnly ? false : gridLineChk.checked;
+  var ruler = previewOnly ? false : rulerChk.checked;
 
   var counts = {};
   for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
-    var v = result.grid[row0 + y][col0 + x];
+    var v = src.grid[row0 + y][col0 + x];
     if (v < 0) continue;
     var code = PAL[v].code;
     counts[code] = (counts[code] || 0) + 1;
@@ -1280,7 +1355,7 @@ function buildSvgRegion(col0, row0, w, h, label, split) {
   var H = legendY + 40 + legendRows * 58 + 20;
 
   var out = [];
-  var dispName = currentName();
+  var dispName = src.name || currentName();
   var title = dispName + (label ? " · " + label : "") + " · " + cols + "×" + rows + " 格拼豆图纸";
   out.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif">');
   out.push('<title>' + esc(title) + '</title>');
@@ -1299,7 +1374,7 @@ function buildSvgRegion(col0, row0, w, h, label, split) {
   out.push('<g id="beads" shape-rendering="crispEdges">');
   for (var ry = 0; ry < rows; ry++) {
     for (var cx = 0; cx < cols; cx++) {
-      var v = result.grid[row0 + ry][col0 + cx];
+      var v = src.grid[row0 + ry][col0 + cx];
       if (v < 0) continue;
       var p = PAL[v];
       out.push('<rect x="' + (x0 + cx * cell) + '" y="' + (y0 + ry * cell) + '" width="' + cell + '" height="' + cell + '" fill="' + p.hex + '" data-code="' + p.code + '"/>');
@@ -1307,14 +1382,16 @@ function buildSvgRegion(col0, row0, w, h, label, split) {
   }
   out.push('</g>');
 
+  var layoutSpec = split ? boardLayoutSelect.value : boardSpecSelect.value;
+
   if (gridLines) {
     out.push('<g id="grid-lines" fill="none" shape-rendering="crispEdges">');
-    out.push.apply(out, buildGridLines(cols, rows, x0, y0, cell));
+    out.push.apply(out, buildGridLines(cols, rows, x0, y0, cell, layoutSpec));
     out.push('</g>');
   }
 
-  if (split) {
-    var guides = buildLayoutGuides(cols, rows, x0, y0, cell);
+  if (!previewOnly && (split || boardSpecSelect.value !== "none")) {
+    var guides = buildLayoutGuides(cols, rows, x0, y0, cell, layoutSpec);
     if (guides.length) {
       out.push('<g id="board-layout" fill="none" shape-rendering="crispEdges">');
       out.push.apply(out, guides);
@@ -1332,7 +1409,7 @@ function buildSvgRegion(col0, row0, w, h, label, split) {
     out.push('<g id="codes" text-anchor="middle" font-size="9" font-weight="500">');
     for (var my = 0; my < rows; my++) {
       for (var mx = 0; mx < cols; mx++) {
-        var mv = result.grid[row0 + my][col0 + mx];
+        var mv = src.grid[row0 + my][col0 + mx];
         if (mv < 0) continue;
         var mp = PAL[mv];
         var txtFill = lum(mp) > 0.6 ? "#15121C" : "#FFFFFF";
@@ -1426,153 +1503,242 @@ function downloadBlob(text, name) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
 }
 
-function boardDims() {
-  var type = boardTypeSelect.value;
-  if (type === "doubleV") return { bw: 104, bh: 208 };
-  if (type === "doubleH") return { bw: 208, bh: 104 };
-  return { bw: 104, bh: 104 };
+function currentSplitSource() {
+  if (splitSource) return splitSource;
+  if (!result) return null;
+  return { grid: result.grid, cols: result.cols, rows: result.rows, name: currentName() };
 }
 
-function buildBoardOverlay(cols, rows) {
-  var d = boardDims();
-  var bw = d.bw, bh = d.bh;
-  var x0 = 40, y0 = 148, cell = 32;
-  var ncol = Math.ceil(cols / bw), nrow = Math.ceil(rows / bh);
-  var total = ncol * nrow;
-  var out = [];
-  for (var c = 1; c < ncol; c++) {
-    var x = x0 + c * bw * cell;
-    out.push('<path d="M' + x + ' ' + y0 + 'V' + (y0 + rows * cell) + '" fill="none" stroke="#E84854" stroke-width="3"/>');
-  }
-  for (var r = 1; r < nrow; r++) {
-    var y = y0 + r * bh * cell;
-    out.push('<path d="M' + x0 + ' ' + y + 'H' + (x0 + cols * cell) + '" fill="none" stroke="#E84854" stroke-width="3"/>');
-  }
-  var idx = 0;
+function resetSplitSource() {
+  splitSource = null;
+  updateSplitSourceLabel();
+  autoSplit();
+}
+
+function loadSplitSource(grid, cols, rows, name) {
+  splitSource = { grid: grid, cols: cols, rows: rows, name: name || "图纸" };
+  updateSplitSourceLabel();
+  autoSplit();
+}
+
+function updateSplitSourceLabel() {
+  var src = currentSplitSource();
+  if (!src) { splitSourceName.textContent = ""; return; }
+  splitSourceName.textContent = (splitSource ? "来源：" : "当前生成：") + src.name + " · " + src.cols + "×" + src.rows;
+}
+
+function loadSplitFile(file) {
+  var reader = new FileReader();
+  reader.onload = function () {
+    try {
+      var parsed = parseSvgToGrid(String(reader.result));
+      loadSplitSource(parsed.grid, parsed.cols, parsed.rows, file.name.replace(/\.svg$/i, ""));
+    } catch (e) {
+      alert("无法读取该图纸：" + (e && e.message ? e.message : e));
+    }
+  };
+  reader.onerror = function () { alert("读取文件失败"); };
+  reader.readAsText(file);
+}
+
+function openLibPicker() {
+  libPickBody.innerHTML = '<div class="lib-pick-empty">读取拼豆库…</div>';
+  libPickModal.classList.remove("hidden");
+  libListWorks().then(function (works) {
+    works.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    if (!works.length) {
+      libPickBody.innerHTML = '<div class="lib-pick-empty">拼豆库是空的</div>';
+      return;
+    }
+    var list = document.createElement("div");
+    list.className = "lib-pick-list";
+    works.forEach(function (w) {
+      var item = document.createElement("div");
+      item.className = "lib-pick-item";
+      var nameEl = document.createElement("span");
+      nameEl.className = "lp-name";
+      nameEl.textContent = w.title || w.fileName || w.id;
+      var metaEl = document.createElement("span");
+      metaEl.className = "lp-meta";
+      metaEl.textContent = (w.cols || "?") + "×" + (w.rows || "?");
+      item.appendChild(nameEl);
+      item.appendChild(metaEl);
+      item.addEventListener("click", function () {
+        loadLibrarySource(w);
+      });
+      list.appendChild(item);
+    });
+    libPickBody.innerHTML = "";
+    libPickBody.appendChild(list);
+  }).catch(function (e) {
+    libPickBody.innerHTML = '<div class="lib-pick-empty">读取拼豆库失败：' + (e && e.message ? e.message : e) + '</div>';
+  });
+}
+
+function loadLibrarySource(w) {
+  libPickModal.classList.add("hidden");
+  libGetSvgText(w.id).then(function (text) {
+    if (!text) { alert("该图纸缺少 SVG 内容"); return; }
+    try {
+      var parsed = parseSvgToGrid(text);
+      loadSplitSource(parsed.grid, parsed.cols, parsed.rows, w.title || w.fileName || w.id);
+    } catch (e) {
+      alert("无法读取该图纸：" + (e && e.message ? e.message : e));
+    }
+  }).catch(function (e) {
+    alert("读取图纸失败：" + (e && e.message ? e.message : e));
+  });
+}
+
+function normalizeBoard(b, src) {
+  var c0 = Math.max(0, Math.min(b.c0, b.c1));
+  var c1 = Math.min(src.cols - 1, Math.max(b.c0, b.c1));
+  var r0 = Math.max(0, Math.min(b.r0, b.r1));
+  var r1 = Math.min(src.rows - 1, Math.max(b.r0, b.r1));
+  return { c0: c0, c1: c1, r0: r0, r1: r1, w: c1 - c0 + 1, h: r1 - r0 + 1 };
+}
+
+function autoSplit() {
+  var src = currentSplitSource();
+  if (!src) { boards = []; renderBoardList(); return; }
+  var bw = parseInt(autoBWInput.value, 10);
+  var bh = parseInt(autoBHInput.value, 10);
+  if (isNaN(bw) || bw < 1) bw = 104;
+  if (isNaN(bh) || bh < 1) bh = 104;
+  var list = [];
+  var ncol = Math.ceil(src.cols / bw), nrow = Math.ceil(src.rows / bh);
   for (var r = 0; r < nrow; r++) {
     for (var c = 0; c < ncol; c++) {
-      idx++;
-      var bx = x0 + c * bw * cell, by = y0 + r * bh * cell;
-      var label = "板" + idx + "/" + total;
-      var tw = label.length * 15 + 20;
-      out.push('<rect x="' + (bx + 6) + '" y="' + (by + 6) + '" width="' + tw + '" height="28" rx="5" fill="#E84854"/>');
-      out.push('<text x="' + (bx + 16) + '" y="' + (by + 26) + '" font-size="15" fill="#fff" font-weight="700">' + label + '</text>');
+      list.push({
+        c0: c * bw, c1: Math.min((c + 1) * bw - 1, src.cols - 1),
+        r0: r * bh, r1: Math.min((r + 1) * bh - 1, src.rows - 1),
+        selected: true
+      });
     }
+  }
+  boards = list;
+  renderBoardList();
+}
+
+function makeBoardInput(val, onCommit) {
+  var inp = document.createElement("input");
+  inp.type = "number";
+  inp.min = "1";
+  inp.value = val + 1;
+  inp.addEventListener("change", function () {
+    var v = parseInt(inp.value, 10);
+    if (isNaN(v)) v = 1;
+    onCommit(Math.max(0, v - 1));
+  });
+  return inp;
+}
+
+function renderBoardList() {
+  boardListEl.innerHTML = "";
+  for (var i = 0; i < boards.length; i++) {
+    (function (i) {
+      var b = boards[i];
+      var row = document.createElement("div");
+      row.className = "board-row" + (b.selected ? "" : " unselected");
+
+      var cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = !!b.selected;
+      cb.addEventListener("change", function () {
+        b.selected = cb.checked;
+        row.classList.toggle("unselected", !cb.checked);
+      });
+
+      var no = document.createElement("span");
+      no.className = "b-no";
+      no.textContent = "板" + (i + 1);
+
+      var l1 = document.createElement("span");
+      l1.textContent = "列";
+      var iC0 = makeBoardInput(b.c0, function (v) { b.c0 = v; });
+      var d1 = document.createElement("span");
+      d1.textContent = "~";
+      var iC1 = makeBoardInput(b.c1, function (v) { b.c1 = v; });
+
+      var l2 = document.createElement("span");
+      l2.textContent = "行";
+      var iR0 = makeBoardInput(b.r0, function (v) { b.r0 = v; });
+      var d2 = document.createElement("span");
+      d2.textContent = "~";
+      var iR1 = makeBoardInput(b.r1, function (v) { b.r1 = v; });
+
+      var del = document.createElement("button");
+      del.className = "secondary b-del";
+      del.type = "button";
+      del.textContent = "删";
+      del.addEventListener("click", function () {
+        boards.splice(i, 1);
+        renderBoardList();
+      });
+
+      row.appendChild(cb);
+      row.appendChild(no);
+      row.appendChild(l1); row.appendChild(iC0); row.appendChild(d1); row.appendChild(iC1);
+      row.appendChild(l2); row.appendChild(iR0); row.appendChild(d2); row.appendChild(iR1);
+      row.appendChild(del);
+      boardListEl.appendChild(row);
+    })(i);
+  }
+}
+
+function buildBoardOverlay(src) {
+  var x0 = 40, y0 = 148, cell = 32;
+  var out = [];
+  for (var i = 0; i < boards.length; i++) {
+    var nb = normalizeBoard(boards[i], src);
+    if (nb.w <= 0 || nb.h <= 0) continue;
+    var bx = x0 + nb.c0 * cell, by = y0 + nb.r0 * cell;
+    var bw = nb.w * cell, bh = nb.h * cell;
+    var label = "板" + (i + 1);
+    out.push('<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + bh + '" fill="none" stroke="#E84854" stroke-width="3"/>');
+    var tw = label.length * 15 + 20;
+    out.push('<rect x="' + (bx + 6) + '" y="' + (by + 6) + '" width="' + tw + '" height="28" rx="5" fill="#E84854"/>');
+    out.push('<text x="' + (bx + 16) + '" y="' + (by + 26) + '" font-size="15" fill="#fff" font-weight="700">' + label + '</text>');
   }
   return out;
 }
 
 function openSplitPreview() {
-  if (!result) return;
-  var overlay = buildBoardOverlay(result.cols, result.rows).join("");
-  var svg = buildSvg().replace("</svg>", overlay + "</svg>");
+  var src = currentSplitSource();
+  if (!src) return;
+  var svg = buildSvgRegion(src, 0, 0, src.cols, src.rows, "", false, true);
+  var overlay = buildBoardOverlay(src).join("");
+  svg = svg.replace("</svg>", overlay + "</svg>");
   modalBody.innerHTML = svg;
   pvSvg = modalBody.querySelector("svg");
   if (!pvSvg) return;
   pvW = pvSvg.viewBox.baseVal.width;
   pvH = pvSvg.viewBox.baseVal.height;
-  var d = boardDims();
-  var ncol = Math.ceil(result.cols / d.bw), nrow = Math.ceil(result.rows / d.bh);
-  modalTitle.textContent = imgName + " · 分板预览 " + result.cols + "×" + result.rows + " → " + ncol + "×" + nrow + " 块";
+  modalTitle.textContent = src.name + " · 分板预览 " + src.cols + "×" + src.rows + " → " + boards.length + " 块";
   previewModal.classList.remove("hidden");
   fitZoom();
 }
 
 function splitDownload() {
-  if (!result) return;
-  var d = boardDims();
-  var bw = d.bw, bh = d.bh;
-  var ncol = Math.ceil(result.cols / bw);
-  var nrow = Math.ceil(result.rows / bh);
-  var total = ncol * nrow;
-  var base = currentName();
+  var src = currentSplitSource();
+  if (!src) { alert("请先生成图纸或选择要分板的图纸"); return; }
+  if (!boards.length) { alert("还没有分板，请先自动分板或手动添加"); return; }
+  var base = src.name;
   var tasks = [];
-  var idx = 0;
-  for (var r = 0; r < nrow; r++) {
-    for (var c = 0; c < ncol; c++) {
-      var col0 = c * bw, row0 = r * bh;
-      var w = Math.min(bw, result.cols - col0);
-      var h = Math.min(bh, result.rows - row0);
-      if (w <= 0 || h <= 0) continue;
-      idx++;
-      var label = "板 " + idx + "/" + total;
-      var svg = buildSvgRegion(col0, row0, w, h, label, true);
-      tasks.push({ text: svg, name: base + "_板" + idx + "_" + w + "x" + h + ".svg" });
-    }
+  for (var i = 0; i < boards.length; i++) {
+    var b = boards[i];
+    if (!b.selected) continue;
+    var nb = normalizeBoard(b, src);
+    if (nb.w <= 0 || nb.h <= 0) continue;
+    var label = "板 " + (i + 1) + "/" + boards.length;
+    var svg = buildSvgRegion(src, nb.c0, nb.r0, nb.w, nb.h, label, true);
+    tasks.push({ text: svg, name: base + "_板" + (i + 1) + "_" + nb.w + "x" + nb.h + ".svg" });
   }
-  if (!tasks.length) { alert("没有可导出的分板"); return; }
+  if (!tasks.length) { alert("没有勾选可导出的分板"); return; }
   toast("开始分板下载，共 " + tasks.length + " 块");
   tasks.forEach(function (t, i) {
     setTimeout(function () { downloadBlob(t.text, t.name); }, i * 350);
   });
-}
-
-function drawGridRegion(cv, col0, row0, w, h) {
-  cv.width = w; cv.height = h;
-  var ctx = cv.getContext("2d");
-  var imgData = ctx.createImageData(w, h);
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      var v = result.grid[row0 + y][col0 + x];
-      var i = (y * w + x) * 4;
-      if (v < 0) continue;
-      var p = PAL[v];
-      imgData.data[i] = p.r; imgData.data[i + 1] = p.g; imgData.data[i + 2] = p.b; imgData.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(imgData, 0, 0);
-}
-
-function openBoard(col0, row0, w, h, label) {
-  var svg = buildSvgRegion(col0, row0, w, h, label, true);
-  modalBody.innerHTML = svg;
-  pvSvg = modalBody.querySelector("svg");
-  if (!pvSvg) return;
-  pvW = pvSvg.viewBox.baseVal.width;
-  pvH = pvSvg.viewBox.baseVal.height;
-  modalTitle.textContent = imgName + " · " + label + " " + w + "×" + h + " 格";
-  previewModal.classList.remove("hidden");
-  fitZoom();
-}
-
-function renderSplitThumbs() {
-  var box = document.getElementById("splitThumbs");
-  if (!box || !result) return;
-  box.innerHTML = "";
-  var d = boardDims();
-  var bw = d.bw, bh = d.bh;
-  var ncol = Math.ceil(result.cols / bw);
-  var nrow = Math.ceil(result.rows / bh);
-  var total = ncol * nrow;
-  if (total <= 1) { box.classList.add("hidden"); return; }
-  box.classList.remove("hidden");
-  var idx = 0;
-  for (var r = 0; r < nrow; r++) {
-    for (var c = 0; c < ncol; c++) {
-      idx++;
-      var col0 = c * bw, row0 = r * bh;
-      var w = Math.min(bw, result.cols - col0);
-      var h = Math.min(bh, result.rows - row0);
-      var item = document.createElement("div");
-      item.className = "split-thumb";
-      var cv = document.createElement("canvas");
-      drawGridRegion(cv, col0, row0, w, h);
-      item.appendChild(cv);
-      var lbl = document.createElement("span");
-      lbl.className = "split-thumb-label";
-      lbl.textContent = "板" + idx + "/" + total + " · " + w + "×" + h;
-      item.appendChild(lbl);
-      item.setAttribute("data-col0", col0);
-      item.setAttribute("data-row0", row0);
-      item.setAttribute("data-w", w);
-      item.setAttribute("data-h", h);
-      item.setAttribute("data-label", "板 " + idx + "/" + total);
-      item.addEventListener("click", function () {
-        openBoard(+this.getAttribute("data-col0"), +this.getAttribute("data-row0"), +this.getAttribute("data-w"), +this.getAttribute("data-h"), this.getAttribute("data-label"));
-      });
-      box.appendChild(item);
-    }
-  }
 }
 
 var toastTimer = null;
@@ -1627,11 +1793,108 @@ function putWork(work) {
   });
 }
 
-function buildColorList(col0, row0, w, h) {
+function libListWorks() {
+  return getDb().then(function (db) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction(LIB_STORE, "readonly");
+      var req = tx.objectStore(LIB_STORE).getAll();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { reject(req.error); };
+    });
+  });
+}
+
+function libGetSvgText(id) {
+  return getDb().then(function (db) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction(LIB_SVG_STORE, "readonly");
+      var req = tx.objectStore(LIB_SVG_STORE).get(id);
+      req.onsuccess = function () { resolve(req.result ? req.result.text : null); };
+      req.onerror = function () { reject(req.error); };
+    });
+  });
+}
+
+function libGetWork(id) {
+  return getDb().then(function (db) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction(LIB_STORE, "readonly");
+      var req = tx.objectStore(LIB_STORE).get(id);
+      req.onsuccess = function () { resolve(req.result || null); };
+      req.onerror = function () { reject(req.error); };
+    });
+  });
+}
+
+function parseSvgToGrid(text) {
+  if (!text || !text.trim()) throw new Error("图纸内容为空");
+  var doc;
+  try {
+    doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  } catch (e) {
+    throw new Error("SVG 解析失败");
+  }
+  var perr = doc.querySelector("parsererror");
+  if (perr) throw new Error("SVG 解析失败（文件损坏或不是有效 SVG）");
+
+  var codeToIdx = {};
+  for (var i = 0; i < PAL.length; i++) codeToIdx[PAL[i].code] = i;
+
+  var rects = doc.querySelectorAll("rect[data-code]");
+  if (!rects.length) throw new Error("SVG 中没有带色号的格子（可能不是本工具生成的图纸）");
+
+  var cell = 32;
+  var minX = Infinity, minY = Infinity;
+  var cells = [];
+  for (var j = 0; j < rects.length; j++) {
+    var r = rects[j];
+    var x = parseFloat(r.getAttribute("x"));
+    var y = parseFloat(r.getAttribute("y"));
+    var code = (r.getAttribute("data-code") || "").trim();
+    if (isNaN(x) || isNaN(y) || !code) continue;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    cells.push({ x: x, y: y, code: code });
+  }
+  if (!cells.length) throw new Error("SVG 中没有可识别的色块");
+
+  var m = text.match(/(\d+)\s*列\s*[×xX]\s*(\d+)\s*行/);
+  var cols, rows;
+  if (m) {
+    cols = parseInt(m[1], 10);
+    rows = parseInt(m[2], 10);
+  } else {
+    var maxCol = -1, maxRow = -1;
+    for (var k = 0; k < cells.length; k++) {
+      var cc = Math.round((cells[k].x - minX) / cell);
+      var cr = Math.round((cells[k].y - minY) / cell);
+      if (cc > maxCol) maxCol = cc;
+      if (cr > maxRow) maxRow = cr;
+    }
+    cols = maxCol + 1;
+    rows = maxRow + 1;
+  }
+
+  var grid = [];
+  for (var gy = 0; gy < rows; gy++) {
+    grid[gy] = new Array(cols);
+    for (var gx = 0; gx < cols; gx++) grid[gy][gx] = -1;
+  }
+  for (var n = 0; n < cells.length; n++) {
+    var c = Math.round((cells[n].x - minX) / cell);
+    var rr = Math.round((cells[n].y - minY) / cell);
+    if (c < 0 || c >= cols || rr < 0 || rr >= rows) continue;
+    var idx = codeToIdx[cells[n].code];
+    grid[rr][c] = (idx === undefined) ? -1 : idx;
+  }
+  return { grid: grid, cols: cols, rows: rows };
+}
+
+function buildColorList(src, col0, row0, w, h) {
   var counts = {};
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
-      var v = result.grid[row0 + y][col0 + x];
+      var v = src.grid[row0 + y][col0 + x];
       if (v < 0) continue;
       var code = PAL[v].code;
       counts[code] = (counts[code] || 0) + 1;
@@ -1650,7 +1913,7 @@ function buildColorList(col0, row0, w, h) {
 function saveToLibrary() {
   if (!result) return;
   var name = currentName();
-  var colorList = buildColorList(0, 0, result.cols, result.rows);
+  var colorList = buildColorList(result, 0, 0, result.cols, result.rows);
   var work = {
     id: genId(),
     fileName: name,
@@ -1676,42 +1939,35 @@ function saveToLibrary() {
 }
 
 function splitSaveToLibrary() {
-  if (!result) return;
-  var d = boardDims();
-  var bw = d.bw, bh = d.bh;
-  var ncol = Math.ceil(result.cols / bw);
-  var nrow = Math.ceil(result.rows / bh);
-  var total = ncol * nrow;
-  var base = currentName();
+  var src = currentSplitSource();
+  if (!src) { alert("请先生成图纸或选择要分板的图纸"); return; }
+  if (!boards.length) { alert("还没有分板，请先自动分板或手动添加"); return; }
+  var base = src.name;
   var tasks = [];
-  var idx = 0;
-  for (var r = 0; r < nrow; r++) {
-    for (var c = 0; c < ncol; c++) {
-      var col0 = c * bw, row0 = r * bh;
-      var w = Math.min(bw, result.cols - col0);
-      var h = Math.min(bh, result.rows - row0);
-      if (w <= 0 || h <= 0) continue;
-      idx++;
-      var label = "板 " + idx + "/" + total;
-      var colorList = buildColorList(col0, row0, w, h);
-      var title = base + "_板" + idx;
-      tasks.push({
-        id: genId(),
-        fileName: title,
-        title: title,
-        svgText: buildSvgRegion(col0, row0, w, h, label, true),
-        completed: [],
-        totalColors: colorList.length,
-        colorList: colorList,
-        cols: w,
-        rows: h,
-        tags: [],
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      });
-    }
+  for (var i = 0; i < boards.length; i++) {
+    var b = boards[i];
+    if (!b.selected) continue;
+    var nb = normalizeBoard(b, src);
+    if (nb.w <= 0 || nb.h <= 0) continue;
+    var label = "板 " + (i + 1) + "/" + boards.length;
+    var colorList = buildColorList(src, nb.c0, nb.r0, nb.w, nb.h);
+    var title = base + "_板" + (i + 1);
+    tasks.push({
+      id: genId(),
+      fileName: title,
+      title: title,
+      svgText: buildSvgRegion(src, nb.c0, nb.r0, nb.w, nb.h, label, true),
+      completed: [],
+      totalColors: colorList.length,
+      colorList: colorList,
+      cols: nb.w,
+      rows: nb.h,
+      tags: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
   }
-  if (!tasks.length) { alert("没有可导出的分板"); return; }
+  if (!tasks.length) { alert("没有勾选可导出的分板"); return; }
   splitLibBtn.disabled = true;
   var done = 0;
   var chain = Promise.resolve();
@@ -1728,6 +1984,35 @@ function splitSaveToLibrary() {
     splitLibBtn.disabled = false;
   });
 }
+
+function enterSplitOnlyMode() {
+  var hideIds = ["previewWrap", "previewHint", "stats", "mergeHint", "palette", "nameField", "boardSpecField", "mainActions"];
+  for (var i = 0; i < hideIds.length; i++) {
+    var el = document.getElementById(hideIds[i]);
+    if (el) el.style.display = "none";
+  }
+  if (dropZone && dropZone.parentNode) dropZone.parentNode.style.display = "none";
+  if (paramCard) paramCard.style.display = "none";
+  resultCard.classList.remove("hidden");
+}
+
+(function initFromUrl() {
+  var m = location.search.match(/[?&]split=([^&]+)/);
+  if (!m) return;
+  var id = decodeURIComponent(m[1]);
+  if (!id) return;
+  enterSplitOnlyMode();
+  libGetWork(id).then(function (w) {
+    if (!w) { alert("拼豆库中找不到该图纸"); return; }
+    return libGetSvgText(id).then(function (text) {
+      if (!text) { alert("该图纸缺少 SVG 数据"); return; }
+      var parsed = parseSvgToGrid(text);
+      loadSplitSource(parsed.grid, parsed.cols, parsed.rows, w.title || w.fileName || "图纸");
+    });
+  }).catch(function (e) {
+    alert("打开图纸失败：" + (e && e.message ? e.message : e));
+  });
+})();
 </script>
 </body>
 </html>
